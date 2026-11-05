@@ -16,7 +16,15 @@ if [ ! -f /home/node/.n8n/.jobhunter-seeded ]; then
   touch /home/node/.n8n/.jobhunter-seeded
 fi
 
-# ponytail: workflows are overwritten on every start so a git pull updates them; settings live in .env, not in the UI.
+# Indeed MCP credential (separate marker so existing installs get it too). You click Connect in n8n to sign in.
+if [ ! -f /home/node/.n8n/.jobhunter-indeed-seeded ]; then
+  echo '[{"id":"jhIndeedMcp0001","name":"Indeed","type":"mcpOAuth2Api","data":{"useDynamicClientRegistration":true,"serverUrl":"https://mcp.indeed.com/claude/mcp"}}]' > /tmp/indeed.json
+  n8n import:credentials --input=/tmp/indeed.json
+  rm /tmp/indeed.json
+  touch /home/node/.n8n/.jobhunter-indeed-seeded
+fi
+
+# ponytail: workflows are overwritten on every start so a git pull updates them; personal settings live in the sheet and .env, not in the UI.
 n8n import:workflow --separate --input=/workflows
 # Import leaves workflows inactive; switch them back on so schedules survive restarts.
 n8n publish:workflow --id=jobhunterFind01

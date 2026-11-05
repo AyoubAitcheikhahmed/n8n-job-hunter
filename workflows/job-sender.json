@@ -80,7 +80,7 @@
           },
           "conditions": [
             {
-              "id": "e1",
+              "id": "Has email",
               "leftValue": "={{ $json['Contact Email'] }}",
               "rightValue": "",
               "operator": {
