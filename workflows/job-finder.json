@@ -178,7 +178,7 @@
         0
       ],
       "parameters": {
-        "jsCode": "// One item per (source, title, location). Locations can carry a country: \"Rotterdam (NL)\".\nconst c = $('Settings').first().json;\nconst list = (s) => String(s || '').split(',').map(v => v.trim()).filter(Boolean);\nconst careerjetLocale = { BE: 'fr_BE', NL: 'nl_NL', FR: 'fr_FR', DE: 'de_DE', LU: 'fr_LU', GB: 'en_GB', UK: 'en_GB', IE: 'en_IE', US: 'en_US', CA: 'en_CA', ES: 'es_ES', IT: 'it_IT', CH: 'de_CH', AT: 'de_AT', MA: 'fr_MA' };\nconst countryName = { BE: 'Belgium', NL: 'Netherlands', FR: 'France', DE: 'Germany', LU: 'Luxembourg', GB: 'United Kingdom', UK: 'United Kingdom', IE: 'Ireland', US: 'United States', CA: 'Canada', ES: 'Spain', IT: 'Italy', CH: 'Switzerland', AT: 'Austria', MA: 'Morocco' };\nconst sources = [c.useCareerjet && 'careerjet', c.useJooble && 'jooble', c.useLinkedIn && 'linkedin', c.useIndeed && 'indeed'].filter(Boolean);\nconst out = [];\nfor (const position of list(c.positions)) {\n  for (const entry of list(c.locations)) {\n    const m = entry.match(/^(.*?)\\s*\\(([A-Za-z]{2})\\)$/);\n    const location = m ? m[1] : entry;\n    const country = (m ? m[2] : c.country).toUpperCase();\n    for (const source of sources) out.push({ json: {\n      source, position, location, country,\n      locale: careerjetLocale[country] ?? 'en_GB',\n      linkedinLocation: countryName[country] ? `${location}, ${countryName[country]}` : location,\n    }});\n  }\n}\nreturn out;\n"
+        "jsCode": "// One item per (source, title, location). Locations can carry a country: \"Rotterdam (NL)\".\nconst c = $('Settings').first().json;\nconst list = (s) => String(s || '').split(',').map(v => v.trim()).filter(Boolean);\nconst careerjetLocale = { BE: 'fr_BE', NL: 'nl_NL', FR: 'fr_FR', DE: 'de_DE', LU: 'fr_LU', GB: 'en_GB', UK: 'en_GB', IE: 'en_IE', US: 'en_US', CA: 'en_CA', ES: 'es_ES', IT: 'it_IT', CH: 'de_CH', AT: 'de_AT', MA: 'fr_MA' };\nconst countryName = { BE: 'Belgium', NL: 'Netherlands', FR: 'France', DE: 'Germany', LU: 'Luxembourg', GB: 'United Kingdom', UK: 'United Kingdom', IE: 'Ireland', US: 'United States', CA: 'Canada', ES: 'Spain', IT: 'Italy', CH: 'Switzerland', AT: 'Austria', MA: 'Morocco' };\nconst sources = [c.useCareerjet && 'careerjet', c.useJooble && 'jooble', c.useLinkedIn && 'linkedin'].filter(Boolean);\n// Indeed runs separately: a Claude task with the Indeed connector reads these settings and posts jobs to Jobs 3.\nconst out = [];\nfor (const position of list(c.positions)) {\n  for (const entry of list(c.locations)) {\n    const m = entry.match(/^(.*?)\\s*\\(([A-Za-z]{2})\\)$/);\n    const location = m ? m[1] : entry;\n    const country = (m ? m[2] : c.country).toUpperCase();\n    for (const source of sources) out.push({ json: {\n      source, position, location, country,\n      locale: careerjetLocale[country] ?? 'en_GB',\n      linkedinLocation: countryName[country] ? `${location}, ${countryName[country]}` : location,\n    }});\n  }\n}\nreturn out;\n"
       }
     },
     {
@@ -264,30 +264,6 @@
               },
               "renameOutput": true,
               "outputKey": "linkedin"
-            },
-            {
-              "conditions": {
-                "options": {
-                  "caseSensitive": true,
-                  "leftValue": "",
-                  "typeValidation": "strict",
-                  "version": 2
-                },
-                "conditions": [
-                  {
-                    "id": "sw3",
-                    "leftValue": "={{ $json.source }}",
-                    "rightValue": "indeed",
-                    "operator": {
-                      "type": "string",
-                      "operation": "equals"
-                    }
-                  }
-                ],
-                "combinator": "and"
-              },
-              "renameOutput": true,
-              "outputKey": "indeed"
             }
           ]
         },
@@ -423,36 +399,20 @@
     },
     {
       "id": "n15",
-      "name": "Indeed search",
-      "type": "@n8n/n8n-nodes-langchain.mcpClient",
-      "typeVersion": 1.1,
+      "name": "All sources",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
       "position": [
         3300,
         0
       ],
       "parameters": {
-        "endpointUrl": "https://mcp.indeed.com/claude/mcp",
-        "authentication": "mcpOAuth2Api",
-        "tool": {
-          "__rl": true,
-          "mode": "id",
-          "value": "search_jobs"
-        },
-        "inputMode": "json",
-        "jsonInput": "={{ JSON.stringify({ search: $json.position, location: $json.location, country_code: $json.country }) }}",
-        "options": {}
-      },
-      "credentials": {
-        "mcpOAuth2Api": {
-          "id": "jhIndeedMcp0001",
-          "name": "Indeed"
-        }
-      },
-      "onError": "continueRegularOutput"
+        "numberInputs": 3
+      }
     },
     {
       "id": "n16",
-      "name": "Indeed results",
+      "name": "Normalize jobs",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
@@ -460,84 +420,16 @@
         0
       ],
       "parameters": {
-        "jsCode": "// Indeed's MCP tool answers in markdown; turn each \"**Job Title:** ...\" block into a job.\nconst text = (j) => {\n  const t = j.content?.find?.(c => c.type === 'text')?.text ?? j.result ?? '';\n  return typeof t === 'string' ? t : (t.result ?? JSON.stringify(t));\n};\nconst field = (block, name) => (block.match(new RegExp('\\\\*\\\\*' + name + ':\\\\*\\\\*\\\\s*(.*)')) || [])[1]?.trim() ?? '';\nconst out = [];\nfor (const { json } of $input.all()) {\n  for (const block of text(json).split(/(?=\\*\\*Job Title:\\*\\*)/)) {\n    const title = field(block, 'Job Title');\n    if (!title) continue;\n    out.push({ json: { jobId: field(block, 'Job Id'), title, company: field(block, 'Company'), location: field(block, 'Location'),\n      salary: field(block, 'Compensation').replace(/^N\\/A$/, ''), url: field(block, 'View Job URL'), posted: field(block, 'Posted on'), source: 'Indeed' } });\n  }\n}\nreturn out;\n"
+        "jsCode": "// Every source ends up here. Shapes: Careerjet/Jooble { jobs: [...] }, LinkedIn (Apify) and imported (Indeed) jobs one per item.\nconst c = $('Settings').first().json;\nconst norm = (s) => String(s ?? '').toLowerCase().replace(/\\s+/g, ' ').trim();\nconst exclude = String(c.exclude || '').split(',').map(norm).filter(Boolean);\nconst seen = new Set();\nconst out = [];\nfor (const { json } of $input.all()) {\n  const list = Array.isArray(json.jobs) ? json.jobs : (json.title ? [json] : []);\n  for (const j of list) {\n    const company = j.company ?? j.companyName ?? '';\n    // ponytail: title+company as ID also dedupes the same job found on several sources / searches\n    const id = `${norm(j.title)}|${norm(company)}`;\n    if (!j.title || seen.has(id) || exclude.some(w => norm(j.title).includes(w))) continue;\n    seen.add(id);\n    const source = j.source ?? (j.companyName !== undefined ? 'LinkedIn' : j.snippet !== undefined ? 'Jooble' : 'Careerjet');\n    const salary = Array.isArray(j.salaryInfo) ? j.salaryInfo.filter(Boolean).join(' - ') : (j.salary ?? j.salaryInfo ?? '');\n    const poster = j.jobPosterName ? `Job poster: ${j.jobPosterName}${j.jobPosterTitle ? ' (' + j.jobPosterTitle + ')' : ''}\\n` : '';\n    out.push({ json: {\n      id,\n      title: j.title,\n      company,\n      location: j.location ?? j.locations ?? '',\n      salary: String(salary ?? ''),\n      description: poster + String(j.descriptionText ?? j.description ?? j.snippet ?? '').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' '),\n      url: j.link ?? j.url ?? '',\n      source,\n    }});\n  }\n}\nreturn out;\n"
       }
     },
     {
       "id": "n17",
-      "name": "Indeed details",
-      "type": "@n8n/n8n-nodes-langchain.mcpClient",
-      "typeVersion": 1.1,
-      "position": [
-        3740,
-        0
-      ],
-      "parameters": {
-        "endpointUrl": "https://mcp.indeed.com/claude/mcp",
-        "authentication": "mcpOAuth2Api",
-        "tool": {
-          "__rl": true,
-          "mode": "id",
-          "value": "get_job_details"
-        },
-        "inputMode": "json",
-        "jsonInput": "={{ JSON.stringify({ job_id: $json.jobId }) }}",
-        "options": {}
-      },
-      "credentials": {
-        "mcpOAuth2Api": {
-          "id": "jhIndeedMcp0001",
-          "name": "Indeed"
-        }
-      },
-      "onError": "continueRegularOutput"
-    },
-    {
-      "id": "n18",
-      "name": "Indeed jobs",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        3960,
-        0
-      ],
-      "parameters": {
-        "jsCode": "// Attach each job's full description (if the details call worked) to the search result.\nconst results = $('Indeed results').all();\nreturn $input.all().map((item, i) => {\n  const t = item.json.content?.find?.(c => c.type === 'text')?.text ?? '';\n  const details = typeof t === 'string' ? t : (t.result ?? '');\n  // The description is everything after the header block of \"**Field:**\" lines.\n  const description = String(details).split(/\\n\\s*\\n/).filter(p => !/\\*\\*[\\w ]+:\\*\\*/.test(p) && !p.trim().startsWith('###')).join('\\n\\n').trim();\n  return { json: { ...results[i].json, description } };\n});\n"
-      }
-    },
-    {
-      "id": "n19",
-      "name": "All sources",
-      "type": "n8n-nodes-base.merge",
-      "typeVersion": 3.2,
-      "position": [
-        4180,
-        0
-      ],
-      "parameters": {
-        "numberInputs": 4
-      }
-    },
-    {
-      "id": "n20",
-      "name": "Normalize jobs",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        4400,
-        0
-      ],
-      "parameters": {
-        "jsCode": "// Every source ends up here. Shapes: Careerjet/Jooble { jobs: [...] }, LinkedIn (Apify) one job per item, Indeed one job per item.\nconst c = $('Settings').first().json;\nconst norm = (s) => String(s ?? '').toLowerCase().replace(/\\s+/g, ' ').trim();\nconst exclude = String(c.exclude || '').split(',').map(norm).filter(Boolean);\nconst seen = new Set();\nconst out = [];\nfor (const { json } of $input.all()) {\n  const list = Array.isArray(json.jobs) ? json.jobs : (json.title ? [json] : []);\n  for (const j of list) {\n    const company = j.company ?? j.companyName ?? '';\n    // ponytail: title+company as ID also dedupes the same job found on several sources / searches\n    const id = `${norm(j.title)}|${norm(company)}`;\n    if (!j.title || seen.has(id) || exclude.some(w => norm(j.title).includes(w))) continue;\n    seen.add(id);\n    const source = j.source ?? (j.companyName !== undefined ? 'LinkedIn' : j.snippet !== undefined ? 'Jooble' : 'Careerjet');\n    const salary = Array.isArray(j.salaryInfo) ? j.salaryInfo.filter(Boolean).join(' - ') : (j.salary ?? j.salaryInfo ?? '');\n    const poster = j.jobPosterName ? `Job poster: ${j.jobPosterName}${j.jobPosterTitle ? ' (' + j.jobPosterTitle + ')' : ''}\\n` : '';\n    out.push({ json: {\n      id,\n      title: j.title,\n      company,\n      location: j.location ?? j.locations ?? '',\n      salary: String(salary ?? ''),\n      description: poster + String(j.descriptionText ?? j.description ?? j.snippet ?? '').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' '),\n      url: j.link ?? j.url ?? '',\n      source,\n    }});\n  }\n}\nreturn out;\n"
-      }
-    },
-    {
-      "id": "n21",
       "name": "Not seen before",
       "type": "n8n-nodes-base.removeDuplicates",
       "typeVersion": 2,
       "position": [
-        4620,
+        3740,
         0
       ],
       "parameters": {
@@ -546,12 +438,12 @@
       }
     },
     {
-      "id": "n22",
+      "id": "n18",
       "name": "Read Jobs tab",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
       "position": [
-        4840,
+        3960,
         0
       ],
       "parameters": {
@@ -579,12 +471,12 @@
       "alwaysOutputData": true
     },
     {
-      "id": "n23",
+      "id": "n19",
       "name": "New jobs only",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        5060,
+        4180,
         0
       ],
       "parameters": {
@@ -592,12 +484,12 @@
       }
     },
     {
-      "id": "n24",
+      "id": "n20",
       "name": "Claude score + letter",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        5280,
+        4400,
         0
       ],
       "parameters": {
@@ -634,12 +526,12 @@
       "waitBetweenTries": 5000
     },
     {
-      "id": "n25",
+      "id": "n21",
       "name": "To sheet rows",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        5500,
+        4620,
         0
       ],
       "parameters": {
@@ -647,12 +539,12 @@
       }
     },
     {
-      "id": "n26",
+      "id": "n22",
       "name": "Good matches",
       "type": "n8n-nodes-base.filter",
       "typeVersion": 2.2,
       "position": [
-        5720,
+        4840,
         0
       ],
       "parameters": {
@@ -689,12 +581,12 @@
       }
     },
     {
-      "id": "n27",
+      "id": "n23",
       "name": "Append to Letters",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
       "position": [
-        5940,
+        5060,
         0
       ],
       "parameters": {
@@ -729,12 +621,12 @@
       }
     },
     {
-      "id": "n28",
+      "id": "n24",
       "name": "Append to Jobs",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
       "position": [
-        6160,
+        5280,
         0
       ],
       "parameters": {
@@ -891,13 +783,6 @@
             "type": "main",
             "index": 0
           }
-        ],
-        [
-          {
-            "node": "Indeed search",
-            "type": "main",
-            "index": 0
-          }
         ]
       ]
     },
@@ -941,50 +826,6 @@
             "node": "All sources",
             "type": "main",
             "index": 2
-          }
-        ]
-      ]
-    },
-    "Indeed search": {
-      "main": [
-        [
-          {
-            "node": "Indeed results",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Indeed results": {
-      "main": [
-        [
-          {
-            "node": "Indeed details",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Indeed details": {
-      "main": [
-        [
-          {
-            "node": "Indeed jobs",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Indeed jobs": {
-      "main": [
-        [
-          {
-            "node": "All sources",
-            "type": "main",
-            "index": 3
           }
         ]
       ]

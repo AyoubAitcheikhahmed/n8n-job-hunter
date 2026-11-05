@@ -43,7 +43,7 @@ docker compose up -d
 ```
 
 1. Open http://localhost:5678 and create your n8n login.
-2. Open **Credentials** and click **Sign in** / **Connect** on **Google Sheets**, **Gmail** and **Indeed**.
+2. Open **Credentials** and click **Sign in with Google** on **Google Sheets** and **Gmail**.
 3. Open **Jobs 0 – Set up the Google Sheet** and click **Execute workflow**. This adds the Jobs, Letters and Settings tabs with all formatting.
 4. Fill in the **Settings** tab (below).
 5. Open **Jobs 1** and click **Execute workflow** to test. Jobs 1 then runs every day at 8:00 and Jobs 2 every 15 minutes.
@@ -70,13 +70,21 @@ Change anything there and the next run uses it. Your CV stays in `files/cv.pdf` 
 | Source | What you need | Cost |
 |---|---|---|
 | **LinkedIn** | [Apify](https://apify.com) account → `APIFY_TOKEN` in `.env`. Uses the [`curious_coder/linkedin-jobs-scraper`](https://apify.com/curious_coder/linkedin-jobs-scraper) actor. | ~$1 per 1000 jobs; Apify's free plan includes $5/month |
-| **Indeed** | Click **Connect** on the **Indeed** credential in n8n and sign in with your Indeed account. | Free |
+| **Indeed** | Claude desktop app with the Indeed connector, plus a daily scheduled task (see below). | Free (uses your Claude plan) |
 | **Careerjet** | Free [publisher account](https://www.careerjet.com/partners/) with a registered website → `CAREERJET_API_KEY` + `CAREERJET_REFERER` | Free |
 | **Jooble** | [Request a key](https://jooble.org/api/about) → `JOOBLE_API_KEY` | Free, 500 requests per key in total |
 
 A source with no key (or set to `no` in Settings) is skipped. LinkedIn postings include the job poster's name, so letters can greet them personally. Indeed postings often include a recruiter email, so Jobs 2 can send those directly.
 
-Indeed's MCP server is built for Claude. If it refuses n8n's connection, set **Use Indeed** to `no` and use the fallback: a daily Claude task with the Indeed connector that posts jobs to **Jobs 3 – Import jobs** (set `IMPORT_SECRET` in `.env` and use [`indeed-task.md`](indeed-task.md) as the task prompt).
+### Indeed setup
+
+Indeed has no public API, and its MCP server only accepts Claude (it refuses n8n's sign-in), so a daily Claude task does the Indeed part:
+
+1. Set `IMPORT_SECRET` in `.env` to any random string and run `docker compose up -d`.
+2. In the Claude desktop app, add the [Indeed connector](https://claude.com/connectors/indeed).
+3. Create a scheduled task (e.g. every day at 7:30) with the contents of [`indeed-task.md`](indeed-task.md) as its prompt. Change the folder path on its first line to where you cloned this repo.
+
+Each run asks n8n for your Settings (**Jobs 4**), searches Indeed for your titles × locations, fetches full descriptions, and sends them to **Jobs 3**, which scores them and writes letters exactly like Jobs 1. **Use Indeed** in the Settings tab turns it on and off. The task only runs while the Claude app is open; a missed run happens on the next launch.
 
 ## The sheet
 
