@@ -3,12 +3,12 @@
   "name": "Jobs 2 - Send approved applications",
   "nodes": [
     {
-      "id": "b1",
+      "id": "n1",
       "name": "Every 15 min",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
       "position": [
-        0,
+        220,
         0
       ],
       "parameters": {
@@ -23,20 +23,14 @@
       }
     },
     {
-      "id": "b2",
+      "id": "n2",
       "name": "Approved rows",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
       "position": [
-        220,
+        440,
         0
       ],
-      "credentials": {
-        "googleSheetsOAuth2Api": {
-          "id": "jhGoogleSheets1",
-          "name": "Google Sheets"
-        }
-      },
       "parameters": {
         "authentication": "oAuth2",
         "operation": "read",
@@ -59,15 +53,21 @@
           ]
         },
         "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "jhGoogleSheets1",
+          "name": "Google Sheets"
+        }
       }
     },
     {
-      "id": "b3",
+      "id": "n3",
       "name": "Has email",
       "type": "n8n-nodes-base.filter",
       "typeVersion": 2.2,
       "position": [
-        440,
+        660,
         0
       ],
       "parameters": {
@@ -96,12 +96,51 @@
       }
     },
     {
-      "id": "b4",
+      "id": "n4",
+      "name": "Get letter",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "authentication": "oAuth2",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "={{ $env.GOOGLE_SHEET_URL }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Letters"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Job ID",
+              "lookupValue": "={{ $json['Job ID'] }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "jhGoogleSheets1",
+          "name": "Google Sheets"
+        }
+      }
+    },
+    {
+      "id": "n5",
       "name": "Read CV",
       "type": "n8n-nodes-base.readWriteFile",
       "typeVersion": 1,
       "position": [
-        660,
+        1100,
         0
       ],
       "parameters": {
@@ -110,26 +149,20 @@
       }
     },
     {
-      "id": "b5",
+      "id": "n6",
       "name": "Send application",
       "type": "n8n-nodes-base.gmail",
       "typeVersion": 2.1,
       "position": [
-        880,
+        1320,
         0
       ],
-      "credentials": {
-        "gmailOAuth2": {
-          "id": "jhGmail00000001",
-          "name": "Gmail"
-        }
-      },
       "parameters": {
         "authentication": "oAuth2",
         "sendTo": "={{ $('Approved rows').item.json['Contact Email'] }}",
         "subject": "=Application: {{ $('Approved rows').item.json.Title }}",
         "emailType": "text",
-        "message": "={{ $('Approved rows').item.json['Cover Letter'] }}",
+        "message": "={{ $('Get letter').item.json['Cover Letter'] }}",
         "options": {
           "appendAttribution": false,
           "attachmentsUi": {
@@ -140,23 +173,23 @@
             ]
           }
         }
+      },
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "jhGmail00000001",
+          "name": "Gmail"
+        }
       }
     },
     {
-      "id": "b6",
+      "id": "n7",
       "name": "Mark sent",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
       "position": [
-        1100,
+        1540,
         0
       ],
-      "credentials": {
-        "googleSheetsOAuth2Api": {
-          "id": "jhGoogleSheets1",
-          "name": "Google Sheets"
-        }
-      },
       "parameters": {
         "authentication": "oAuth2",
         "operation": "update",
@@ -175,7 +208,7 @@
           "value": {
             "Job ID": "={{ $('Approved rows').item.json['Job ID'] }}",
             "Status": "sent",
-            "Sent At": "={{ $now.toISO() }}"
+            "Sent At": "={{ $now.toFormat(\"yyyy-MM-dd HH:mm\") }}"
           },
           "matchingColumns": [
             "Job ID"
@@ -211,6 +244,12 @@
           ]
         },
         "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "jhGoogleSheets1",
+          "name": "Google Sheets"
+        }
       }
     }
   ],
@@ -238,6 +277,17 @@
       ]
     },
     "Has email": {
+      "main": [
+        [
+          {
+            "node": "Get letter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get letter": {
       "main": [
         [
           {

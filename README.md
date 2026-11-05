@@ -1,13 +1,14 @@
 # n8n Job Hunter
 
-Finds new job postings every morning (via the free [Jooble](https://jooble.org/api/about) and [Careerjet](https://www.careerjet.com/partners/) APIs, which pull from many job boards), has Claude score each one against your CV and draft a cover letter, logs the good matches in a Google Sheet, and emails the application (with your CV attached) once you approve it.
+Finds new job postings every morning (via the free [Jooble](https://jooble.org/api/about) and [Careerjet](https://www.careerjet.com/partners/) APIs, which pull from many job boards), has Claude score each one against your CV and write a cover letter in your own style, logs the good matches in a Google Sheet, and emails the application (with your CV attached) once you approve it.
 
 ```
-Jooble + Careerjet → new jobs only → Claude: score + cover letter → Google Sheet
-Sheet row Status = "approved" → Gmail (letter + cv.pdf) → Status = "sent"
+Your titles × locations → Jooble + Careerjet → skip excluded / already seen
+  → Claude: score + cover letter → Google Sheet (Jobs tab + Letters tab)
+Jobs row Status = "approved" → Gmail (letter + cv.pdf) → Status = "sent"
 ```
 
-Everything personal lives in two places: `.env` and `files/cv.pdf`. The workflows themselves are the same for everyone.
+Everything personal lives in `.env` and `files/`. The workflows themselves are the same for everyone.
 
 ## Setup
 
@@ -20,16 +21,17 @@ git clone <this repo> && cd n8n-job-hunter
 cp .env.example .env
 ```
 
-Fill in `.env`, and put your CV at `files/cv.pdf`. Optionally add `files/profile.json` (or any text) with more detail about your experience; Claude uses it for scoring and letters.
+Fill in `.env`, including the job titles and locations you want to search. Then put your files in `files/` (they never get committed):
+
+| File | Needed? | Used for |
+|---|---|---|
+| `files/cv.pdf` | yes | Scoring, letters, and attached to every application |
+| `files/profile.json` | optional | Extra detail about your experience (any text or JSON) |
+| `files/letter-example.txt` | optional | A cover letter you wrote; Claude copies its tone, length and structure |
 
 ### 2. Google Sheet
 
-Create a Google Sheet with this header row in the first tab:
-
-| Job ID | Found | Title | Company | Location | URL | Score | Reason | Contact Email | Cover Letter | Status | Sent At |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-
-Copy its URL from the browser address bar (including `#gid=...`, which picks the tab) into `GOOGLE_SHEET_URL`.
+Create an empty Google Sheet and copy its URL from the browser address bar (including `#gid=...`) into `GOOGLE_SHEET_URL`. The setup workflow in step 4 adds the headers, the Letters tab and all formatting.
 
 ### 3. Google OAuth client (one time, ~5 min)
 
@@ -50,29 +52,37 @@ Then:
 
 1. Open http://localhost:5678 and create your n8n login.
 2. Open **Credentials**. For **Google Sheets** and for **Gmail**, click **Sign in with Google**.
-3. Open **Jobs 1** and click **Execute workflow** to test it. Check that rows show up in the sheet.
-4. Both workflows switch on automatically at every start (Jobs 1 daily at 8:00, Jobs 2 every 15 minutes).
+3. Open **Jobs 0 – Set up the Google Sheet** and click **Execute workflow** once.
+4. Open **Jobs 1** and click **Execute workflow** to test it. Check that rows show up in the sheet.
+5. Jobs 1 and Jobs 2 switch on automatically at every start (Jobs 1 daily at 8:00, Jobs 2 every 15 minutes).
+
+## The sheet
+
+- **Jobs tab:** one row per match. Score is colour-coded, Status is a dropdown, the header has filter buttons, and **Open job** / **Open letter** are links.
+- **Letters tab:** the full cover letter for each job. Edit it there before you approve; Jobs 2 sends whatever is in this tab.
+
+Status values: `new` → `approved` (Jobs 2 sends it) → `sent`, or `applied` if you applied through the website. Use `interview`, `rejected` or `skip` to keep track; rejected and skipped rows turn grey.
 
 ## Daily use
 
-- New matches show up in the sheet with Status `new`.
-- Read the cover letter and edit it in the sheet if you want. Set Status to `approved` and Jobs 2 sends it within 15 minutes.
-- Many postings have no email address. For those, fill in **Contact Email** yourself, or apply through the URL and set Status to `applied`.
+- New matches show up with Status `new`. Sort or filter by Score.
+- Read the letter (click **Open letter**), edit it if needed, then set Status to `approved`. Jobs 2 sends it within 15 minutes.
+- Many postings have no email address. For those, fill in **Contact Email** yourself, or apply through the link and set Status to `applied`.
 - Rows with Status `ai-error` failed during scoring. The Reason column says why.
 
 ## Changing things
 
 | Want to… | Do this |
 |---|---|
-| Change the search, score threshold or name | Edit `.env`, then run `docker compose up -d` |
-| Use a new CV | Replace `files/cv.pdf` (it's used for both scoring and the attachment) |
-| Set up another person | Use a separate clone with its own `.env`, CV and `HOST_PORT` |
+| Change titles, locations, exclusions, threshold or name | Edit `.env`, then run `docker compose up -d` |
+| Use a new CV, profile or example letter | Replace the file in `files/` |
+| Set up another person | Use a separate clone with its own `.env`, `files/` and `HOST_PORT` |
 | Update the workflows | Run `git pull`, then `docker compose restart` |
 
 Workflows are re-imported from `workflows/` on every start, so any change made in the n8n UI is lost on the next restart. To change a workflow, edit it in the UI, export it over the JSON file and commit.
 
 ## Costs
 
-- **Jooble:** free, 500 requests per key in total (one per daily run, so well over a year).
+- **Jooble:** free, 500 requests per key in total. Each title × location pair uses one request per day, so 2 titles × 3 locations lasts about 80 days.
 - **Careerjet:** free with a publisher account.
-- **Claude:** one call per new job. The CV is cached between calls.
+- **Claude:** one call per new job (roughly 1–2 cents each). Your CV, profile and example letter are cached between calls.
