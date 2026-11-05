@@ -326,7 +326,11 @@
           "parameters": [
             {
               "name": "Authorization",
-              "value": "={{ \"Basic \" + Buffer.from(($env.CAREERJET_API_KEY || \"missing\") + \":\").toString(\"base64\") }}"
+              "value": "={{ \"Basic \" + (($env.CAREERJET_API_KEY || \"missing\") + \":\").base64Encode() }}"
+            },
+            {
+              "name": "Referer",
+              "value": "={{ $env.CAREERJET_REFERER }}"
             }
           ]
         },
