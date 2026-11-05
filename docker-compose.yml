@@ -1,6 +1,7 @@
 services:
   n8n:
-    image: docker.n8n.io/n8nio/n8n:2.46.6
+    build: .
+    image: n8n-job-hunter:local
     restart: unless-stopped
     ports:
       - "${HOST_PORT:-5678}:5678"
@@ -8,6 +9,7 @@ services:
     environment:
       N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"   # workflows read settings via $env
       N8N_RESTRICT_FILE_ACCESS_TO: /files
+      NODES_EXCLUDE: "[]"                      # allow the Execute Command node (runs Claude Code for Indeed)
       GENERIC_TIMEZONE: ${TIMEZONE:-Europe/Brussels}
       TZ: ${TIMEZONE:-Europe/Brussels}
       WEBHOOK_URL: http://localhost:${HOST_PORT:-5678}/   # OAuth callback must match the host port
@@ -17,6 +19,9 @@ services:
       - ./init.sh:/init.sh:ro
       - ./workflows:/workflows:ro
       - ./files:/files:ro
+      # Your Claude Code login (shared with the host), so the pipeline can use Claude's Indeed connector.
+      - ${CLAUDE_DIR:-~/.claude}:/home/node/.claude
+      - ${CLAUDE_JSON:-~/.claude.json}:/home/node/.claude.json
 
 volumes:
   n8n_data:

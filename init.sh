@@ -18,10 +18,7 @@ fi
 
 # ponytail: workflows are overwritten on every start so a git pull updates them; personal settings live in the sheet and .env, not in the UI.
 n8n import:workflow --separate --input=/workflows
-# Import leaves workflows inactive; switch them back on so schedules survive restarts.
+# Import leaves the workflow inactive; switch it back on so schedules survive restarts.
 n8n publish:workflow --id=jobhunterFind01
-n8n publish:workflow --id=jobhunterSend01
-n8n publish:workflow --id=jobhunterImport1
-n8n publish:workflow --id=jobhunterSettings
 
 exec n8n start

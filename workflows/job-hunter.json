@@ -1,0 +1,1488 @@
+{
+  "id": "jobhunterFind01",
+  "name": "Job Hunter",
+  "nodes": [
+    {
+      "id": "f0",
+      "name": "Every morning",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "f1",
+      "name": "Run now",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        200
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "f2",
+      "name": "Env",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "env0",
+              "name": "model",
+              "type": "string",
+              "value": "={{ $env.CLAUDE_MODEL || \"claude-sonnet-4-6\" }}"
+            },
+            {
+              "id": "env1",
+              "name": "joobleHost",
+              "type": "string",
+              "value": "={{ $env.JOOBLE_HOST || \"jooble.org\" }}"
+            },
+            {
+              "id": "env2",
+              "name": "hasCareerjet",
+              "type": "boolean",
+              "value": "={{ !!$env.CAREERJET_API_KEY }}"
+            },
+            {
+              "id": "env3",
+              "name": "hasJooble",
+              "type": "boolean",
+              "value": "={{ !!$env.JOOBLE_API_KEY }}"
+            },
+            {
+              "id": "env4",
+              "name": "hasApify",
+              "type": "boolean",
+              "value": "={{ !!$env.APIFY_TOKEN }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "f3",
+      "name": "Read Settings tab",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "authentication": "oAuth2",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "={{ $env.GOOGLE_SHEET_URL }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Settings"
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "jhGoogleSheets1",
+          "name": "Google Sheets"
+        }
+      }
+    },
+    {
+      "id": "f4",
+      "name": "Settings",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Turns the Settings tab (Setting | Value) into one config object.\nconst rows = $input.all().map(i => i.json);\nconst env = $('Env').first().json;\nconst get = (key, fallback = '') => {\n  const row = rows.find(r => String(r.Setting ?? '').trim().toLowerCase() === key.toLowerCase());\n  const v = String(row?.Value ?? '').trim();\n  return v || fallback;\n};\nconst on = (key) => !/^(no|off|false|0|nee|non)$/i.test(get(key, 'yes'));\nreturn [{ json: {\n  ...env,\n  myName: get('Name'),\n  positions: get('Job titles'),\n  locations: get('Locations'),\n  country: get('Default country', 'BE').toUpperCase(),\n  exclude: get('Exclude words'),\n  minScore: Number(get('Minimum score', '65')),\n  maxItems: Math.min(Number(get('Results per search', '20')), 50),\n  useCareerjet: on('Use Careerjet') && env.hasCareerjet,\n  useJooble: on('Use Jooble') && env.hasJooble,\n  useLinkedIn: on('Use LinkedIn') && env.hasApify,\n  useIndeed: on('Use Indeed'),\n  aboutMe: get('About me'),\n  letterExample: get('Example letter'),\n}}];\n"
+      }
+    },
+    {
+      "id": "f5",
+      "name": "Read CV",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        1320,
+        0
+      ],
+      "parameters": {
+        "fileSelector": "/files/cv.pdf",
+        "options": {}
+      }
+    },
+    {
+      "id": "f6",
+      "name": "CV to base64",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        1540,
+        0
+      ],
+      "parameters": {
+        "operation": "binaryToPropery",
+        "destinationKey": "cv",
+        "options": {}
+      }
+    },
+    {
+      "id": "f7",
+      "name": "Public IP",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1760,
+        0
+      ],
+      "parameters": {
+        "url": "https://api.ipify.org?format=json",
+        "options": {}
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "f8",
+      "name": "Search list",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1980,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// One item per (source, title, location). Locations can carry a country: \"Rotterdam (NL)\".\nconst c = $('Settings').first().json;\nconst list = (s) => String(s || '').split(',').map(v => v.trim()).filter(Boolean);\nconst careerjetLocale = { BE: 'fr_BE', NL: 'nl_NL', FR: 'fr_FR', DE: 'de_DE', LU: 'fr_LU', GB: 'en_GB', UK: 'en_GB', IE: 'en_IE', US: 'en_US', CA: 'en_CA', ES: 'es_ES', IT: 'it_IT', CH: 'de_CH', AT: 'de_AT', MA: 'fr_MA' };\nconst countryName = { BE: 'Belgium', NL: 'Netherlands', FR: 'France', DE: 'Germany', LU: 'Luxembourg', GB: 'United Kingdom', UK: 'United Kingdom', IE: 'Ireland', US: 'United States', CA: 'Canada', ES: 'Spain', IT: 'Italy', CH: 'Switzerland', AT: 'Austria', MA: 'Morocco' };\nconst sources = [c.useCareerjet && 'careerjet', c.useJooble && 'jooble', c.useLinkedIn && 'linkedin', c.useIndeed && 'indeed'].filter(Boolean);\nconst out = [];\nfor (const position of list(c.positions)) {\n  for (const entry of list(c.locations)) {\n    const m = entry.match(/^(.*?)\\s*\\(([A-Za-z]{2})\\)$/);\n    const location = m ? m[1] : entry;\n    const country = (m ? m[2] : c.country).toUpperCase();\n    for (const source of sources) out.push({ json: {\n      source, position, location, country,\n      locale: careerjetLocale[country] ?? 'en_GB',\n      linkedinLocation: countryName[country] ? `${location}, ${countryName[country]}` : location,\n    }});\n  }\n}\nreturn out;\n"
+      }
+    },
+    {
+      "id": "f9",
+      "name": "By source",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        2200,
+        0
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "sw0",
+                    "leftValue": "={{ $json.source }}",
+                    "rightValue": "careerjet",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "careerjet"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "sw1",
+                    "leftValue": "={{ $json.source }}",
+                    "rightValue": "jooble",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "jooble"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "sw2",
+                    "leftValue": "={{ $json.source }}",
+                    "rightValue": "linkedin",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "linkedin"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "sw3",
+                    "leftValue": "={{ $json.source }}",
+                    "rightValue": "indeed",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "indeed"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "f10",
+      "name": "Careerjet search",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2420,
+        0
+      ],
+      "parameters": {
+        "url": "https://search.api.careerjet.net/v4/query",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ \"Basic \" + (($env.CAREERJET_API_KEY || \"missing\") + \":\").base64Encode() }}"
+            },
+            {
+              "name": "Referer",
+              "value": "={{ $env.CAREERJET_REFERER }}"
+            }
+          ]
+        },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "keywords",
+              "value": "={{ $json.position }}"
+            },
+            {
+              "name": "location",
+              "value": "={{ $json.location }}"
+            },
+            {
+              "name": "locale_code",
+              "value": "={{ $json.locale }}"
+            },
+            {
+              "name": "sort",
+              "value": "date"
+            },
+            {
+              "name": "page_size",
+              "value": "={{ $('Settings').first().json.maxItems }}"
+            },
+            {
+              "name": "fragment_size",
+              "value": "2000"
+            },
+            {
+              "name": "user_ip",
+              "value": "={{ $('Public IP').first().json.ip }}"
+            },
+            {
+              "name": "user_agent",
+              "value": "Mozilla/5.0 (n8n-job-hunter)"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "f11",
+      "name": "Jooble search",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2640,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ \"https://\" + $('Settings').first().json.joobleHost + \"/api/\" + ($env.JOOBLE_API_KEY || \"missing\") }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ keywords: $json.position, location: $json.location, page: 1, ResultOnPage: $('Settings').first().json.maxItems }) }}",
+        "options": {}
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "f12",
+      "name": "LinkedIn searches",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2860,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// The Apify actor takes LinkedIn search URLs; f_TPR=r604800 = posted in the last 7 days.\nconst urls = $input.all().map(({ json: j }) =>\n  'https://www.linkedin.com/jobs/search/?keywords=' + encodeURIComponent(j.position) + '&location=' + encodeURIComponent(j.linkedinLocation) + '&f_TPR=r604800');\nreturn [{ json: { urls } }];\n"
+      }
+    },
+    {
+      "id": "f13",
+      "name": "LinkedIn (Apify)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3080,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/curious_coder~linkedin-jobs-scraper/run-sync-get-dataset-items",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ \"Bearer \" + $env.APIFY_TOKEN }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ urls: $json.urls, limitPerSource: $('Settings').first().json.maxItems, scrapeCompany: false }) }}",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "f14",
+      "name": "Indeed prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3300,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// One Claude Code run covers every Indeed search.\nconst c = $('Settings').first().json;\nconst searches = $input.all().map(({ json: j }) => '- search: ' + j.position + ' | location: ' + j.location + ' | country_code: ' + j.country).join(String.fromCharCode(10));\nconst MAX = 25; // ponytail: caps detail calls per run; raise if you want more Indeed jobs (slower)\nconst prompt = [\n  'Use only the Indeed tools.',\n  '1. Call search_jobs once for each search below.',\n  '2. From all results drop: titles containing any of these words (case-insensitive): ' + (c.exclude || 'none') + '; jobs posted more than 14 days ago; duplicates (same title and company). Keep the ' + MAX + ' newest.',\n  '3. Call get_job_details for each kept job.',\n  '4. Output ONLY a JSON array, no prose and no markdown fences: [{\"title\":\"\",\"company\":\"\",\"location\":\"\",\"url\":\"<View Job URL>\",\"salary\":\"<Compensation, or empty>\",\"posted\":\"\",\"description\":\"<full description text>\"}]',\n  'Searches:',\n  searches,\n].join(String.fromCharCode(10));\nreturn [{ json: { prompt: Buffer.from(prompt).toString('base64') } }];\n"
+      }
+    },
+    {
+      "id": "f15",
+      "name": "Indeed (Claude)",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        3520,
+        0
+      ],
+      "parameters": {
+        "executeOnce": true,
+        "command": "={{ 'echo ' + $json.prompt + ' | base64 -d | env -u ANTHROPIC_API_KEY claude -p --output-format json --max-turns 100 --model ' + ($env.CLAUDE_CODE_MODEL || 'sonnet') + ' --allowedTools mcp__claude_ai_Indeed__search_jobs,mcp__claude_ai_Indeed__get_job_details' }}"
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "f16",
+      "name": "Indeed jobs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3740,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Claude Code prints { result: \"<JSON array>\" }.\nlet jobs = [];\ntry {\n  const t = String(JSON.parse($input.first().json.stdout).result ?? '');\n  jobs = JSON.parse(t.slice(t.indexOf('['), t.lastIndexOf(']') + 1));\n} catch {}\nreturn jobs.filter(j => j && j.title).map(j => ({ json: { ...j, source: 'Indeed' } }));\n"
+      }
+    },
+    {
+      "id": "f17",
+      "name": "All sources",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        3960,
+        0
+      ],
+      "parameters": {
+        "numberInputs": 4
+      }
+    },
+    {
+      "id": "f18",
+      "name": "Normalize jobs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4180,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Every source ends up here. Shapes: Careerjet/Jooble { jobs: [...] }; LinkedIn (Apify) and Indeed (Claude) one job per item.\nconst c = $('Settings').first().json;\nconst norm = (s) => String(s ?? '').toLowerCase().replace(/\\s+/g, ' ').trim();\nconst exclude = String(c.exclude || '').split(',').map(norm).filter(Boolean);\nconst seen = new Set();\nconst out = [];\nfor (const { json } of $input.all()) {\n  const list = Array.isArray(json.jobs) ? json.jobs : (json.title ? [json] : []);\n  for (const j of list) {\n    const company = j.company ?? j.companyName ?? j.employer?.name ?? j.sourceEmployerName ?? '';\n    // ponytail: title+company as ID also dedupes the same job found on several sources / searches\n    const id = `${norm(j.title)}|${norm(company)}`;\n    if (!j.title || seen.has(id) || exclude.some(w => norm(j.title).includes(w))) continue;\n    seen.add(id);\n    const source = j.source ?? (j.companyName !== undefined ? 'LinkedIn' : (j.employer !== undefined || j.sourceEmployerName !== undefined) ? 'Indeed' : j.snippet !== undefined ? 'Jooble' : 'Careerjet');\n    const salary = Array.isArray(j.salaryInfo) ? j.salaryInfo.filter(Boolean).join(' - ') : (j.salary ?? j.salaryInfo ?? j.compensation?.formattedText ?? '');\n    const poster = j.jobPosterName ? `Job poster: ${j.jobPosterName}${j.jobPosterTitle ? ' (' + j.jobPosterTitle + ')' : ''}\\n` : '';\n    out.push({ json: {\n      id,\n      title: j.title,\n      company,\n      location: (typeof j.location === 'object' ? j.location?.formatted : j.location) ?? j.locations ?? '',\n      salary: String(salary ?? ''),\n      description: poster + String(j.descriptionText ?? j.description?.text ?? j.description ?? j.snippet ?? '').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' '),\n      url: j.link ?? j.url ?? '',\n      source,\n    }});\n  }\n}\nreturn out;\n"
+      }
+    },
+    {
+      "id": "f19",
+      "name": "Not seen before",
+      "type": "n8n-nodes-base.removeDuplicates",
+      "typeVersion": 2,
+      "position": [
+        4400,
+        0
+      ],
+      "parameters": {
+        "operation": "removeItemsRepeatedInPreviousExecutions",
+        "dedupeValue": "={{ $json.id }}"
+      }
+    },
+    {
+      "id": "f20",
+      "name": "Read Jobs tab",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        4620,
+        0
+      ],
+      "parameters": {
+        "authentication": "oAuth2",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "={{ $env.GOOGLE_SHEET_URL }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "url",
+          "value": "={{ $env.GOOGLE_SHEET_URL.includes(\"gid=\") ? $env.GOOGLE_SHEET_URL : $env.GOOGLE_SHEET_URL.split(\"#\")[0] + \"#gid=0\" }}"
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "jhGoogleSheets1",
+          "name": "Google Sheets"
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "f21",
+      "name": "New jobs only",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4840,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Skip jobs already in the sheet (manual runs don't record history, and other workflows add rows too).\nconst have = new Set($input.all().map(i => i.json['Job ID']).filter(Boolean));\nreturn $('Not seen before').all().filter(i => !have.has(i.json.id));\n"
+      }
+    },
+    {
+      "id": "f22",
+      "name": "Claude score + letter",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        5060,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-api-key",
+              "value": "={{ $env.ANTHROPIC_API_KEY }}"
+            },
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ (c => JSON.stringify({\n  model: c.model,\n  max_tokens: 2000,\n  system: 'You screen job postings for the candidate described in the attached CV and extra details, and write their cover letters. '\n    + 'Reply with ONLY a JSON object, no markdown: {\"score\": 0-100 fit between the candidate and the job, \"reason\": one short sentence, '\n    + '\"contact_email\": recruiter/HR email found in the posting or empty string, \"cover_letter\": the letter as plain text with blank lines between paragraphs}. '\n    + 'Cover letter rules: write it in the language of the posting; if a style example is given, match its tone, length, paragraph structure and closing; '\n    + 'address the contact person by name if the posting names one, otherwise a neutral greeting; only state facts found in the CV, extra details or style example; '\n    + 'sign with ' + c.myName + '. Return an empty cover_letter if score < ' + c.minScore + '.',\n  messages: [{ role: 'user', content: [\n    { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: $('CV to base64').first().json.cv } },\n    { type: 'text', text: 'Extra candidate details:\\n' + (c.aboutMe || 'none') },\n    { type: 'text', text: 'Style example of a cover letter the candidate wrote:\\n' + (c.letterExample || 'none'), cache_control: { type: 'ephemeral' } },\n    { type: 'text', text: 'JOB: ' + $json.title + ' at ' + $json.company + ' (' + $json.location + ')\\n' + String($json.description || '').slice(0, 8000) },\n  ] }],\n}))($('Settings').first().json) }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 1000
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "f23",
+      "name": "To sheet rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5280,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const jobs = $('New jobs only').all();\n// Values starting with these would run as formulas in the sheet; prefix them so they stay text.\nconst safe = (v) => /^[=+\\-@]/.test(String(v ?? '')) ? \"'\" + v : (v ?? '');\nconst q = (v) => String(v ?? '').replace(/\"/g, '\"\"');\nreturn $input.all().map((item, i) => {\n  const job = jobs[i].json;\n  const text = item.json.content?.[0]?.text ?? '';\n  let ai, status = 'new';\n  try {\n    ai = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1));\n  } catch {\n    // ponytail: keep failed rows visible in the sheet instead of silently dropping them\n    ai = { score: 0, reason: 'AI error: ' + (text || JSON.stringify(item.json.error ?? item.json)).slice(0, 300) };\n    status = 'ai-error';\n  }\n  const found = new Date().toISOString().slice(0, 10);\n  return { json: {\n    'Score': ai.score ?? 0,\n    'Status': status,\n    'Title': safe(job.title),\n    'Company': safe(job.company),\n    'Location': safe(job.location),\n    'Salary': safe(job.salary),\n    'Source': job.source,\n    'Found': found,\n    'Posting': job.url ? `=HYPERLINK(\"${q(job.url)}\",\"Open job\")` : '',\n    'Letter': ai.cover_letter ? `=HYPERLINK(\"#gid=1001&range=D\"&MATCH(\"${q(job.id)}\",Letters!A:A,0),\"Open letter\")` : '',\n    'Contact Email': safe(ai.contact_email),\n    'Reason': safe(ai.reason),\n    'Job ID': job.id,\n    'Cover Letter': ai.cover_letter ?? '',\n    'Written': found,\n  }};\n});\n"
+      }
+    },
+    {
+      "id": "f24",
+      "name": "Good matches",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        5500,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "f1",
+              "leftValue": "={{ $json.Score }}",
+              "rightValue": "={{ $('Settings').first().json.minScore }}",
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            },
+            {
+              "id": "f2",
+              "leftValue": "={{ $json.Status }}",
+              "rightValue": "ai-error",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "or"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "f25",
+      "name": "Append to Letters",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        5720,
+        0
+      ],
+      "parameters": {
+        "authentication": "oAuth2",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "={{ $env.GOOGLE_SHEET_URL }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Letters"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {
+          "cellFormat": "RAW",
+          "handlingExtraData": "ignoreIt"
+        }
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "jhGoogleSheets1",
+          "name": "Google Sheets"
+        }
+      }
+    },
+    {
+      "id": "f26",
+      "name": "Append to Jobs",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        5940,
+        0
+      ],
+      "parameters": {
+        "authentication": "oAuth2",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "={{ $env.GOOGLE_SHEET_URL }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "url",
+          "value": "={{ $env.GOOGLE_SHEET_URL.includes(\"gid=\") ? $env.GOOGLE_SHEET_URL : $env.GOOGLE_SHEET_URL.split(\"#\")[0] + \"#gid=0\" }}"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {
+          "cellFormat": "USER_ENTERED",
+          "handlingExtraData": "ignoreIt"
+        }
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "jhGoogleSheets1",
+          "name": "Google Sheets"
+        }
+      }
+    },
+    {
+      "id": "s0",
+      "name": "Sheet info",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        440,
+        -320
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "si0",
+              "name": "spreadsheetId",
+              "type": "string",
+              "value": "={{ $env.GOOGLE_SHEET_URL.match(/\\/d\\/([^/]+)/)[1] }}"
+            },
+            {
+              "id": "si1",
+              "name": "jobsGid",
+              "type": "number",
+              "value": "={{ Number(($env.GOOGLE_SHEET_URL.match(/gid=(\\d+)/) || [0, 0])[1]) }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "s1",
+      "name": "Get tabs",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        -320
+      ],
+      "parameters": {
+        "url": "=https://sheets.googleapis.com/v4/spreadsheets/{{ $json.spreadsheetId }}?fields=sheets.properties",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "options": {}
+      },
+      "onError": "stopWorkflow",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "jhGoogleSheets1",
+          "name": "Google Sheets"
+        }
+      }
+    },
+    {
+      "id": "s2",
+      "name": "Build formatting",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        -320
+      ],
+      "parameters": {
+        "jsCode": "const { jobsGid } = $('Sheet info').first().json;\nconst tabs = $input.first().json.sheets.map(s => s.properties);\nconst LETTERS = 1001, SETTINGS = 1002;\nconst JOBS = [\"Score\",\"Status\",\"Title\",\"Company\",\"Location\",\"Salary\",\"Source\",\"Found\",\"Posting\",\"Letter\",\"Contact Email\",\"Reason\",\"Sent At\",\"Job ID\"];\nconst LETTER_COLS = ['Job ID', 'Company', 'Title', 'Cover Letter', 'Written'];\nconst SETTING_COLS = ['Setting', 'Value', 'Help'];\nconst SETTING_ROWS = [[\"Name\",\"Your Name\",\"Signs every cover letter\"],[\"Job titles\",\"Java Developer, Full Stack Developer\",\"Comma-separated. Every title is searched in every location.\"],[\"Locations\",\"Antwerpen, Brussel, Rotterdam (NL)\",\"Comma-separated. Add a country code in brackets for another country, e.g. Rotterdam (NL), Paris (FR).\"],[\"Default country\",\"BE\",\"Two-letter country code for locations without brackets\"],[\"Exclude words\",\".NET, C#, intern\",\"Skip jobs whose title contains any of these\"],[\"Minimum score\",\"65\",\"Only jobs scoring at least this (0-100) are added\"],[\"Results per search\",\"20\",\"Per title, location and source (max 50)\"],[\"Use Careerjet\",\"yes\",\"yes / no (needs CAREERJET_API_KEY in .env)\"],[\"Use Jooble\",\"yes\",\"yes / no (needs JOOBLE_API_KEY in .env)\"],[\"Use LinkedIn\",\"yes\",\"yes / no (needs APIFY_TOKEN in .env, about $1 per 1000 jobs)\"],[\"Use Indeed\",\"yes\",\"yes / no (uses Claude Code with your Claude login and its Indeed connector)\"],[\"About me\",\"\",\"Optional: extra detail about your experience, used for scoring and letters\"],[\"Example letter\",\"\",\"Optional: paste a cover letter you wrote; new letters copy its style\"]];\nconst STATUSES = ['new', 'approved', 'applied', 'sent', 'interview', 'rejected', 'skip'];\nconst rgb = (hex) => ({ red: parseInt(hex.slice(1, 3), 16) / 255, green: parseInt(hex.slice(3, 5), 16) / 255, blue: parseInt(hex.slice(5, 7), 16) / 255 });\nconst col = (name) => JOBS.indexOf(name);\nconst body = (sheetId, i, j) => ({ sheetId, startColumnIndex: i, endColumnIndex: j, startRowIndex: 1 });\nconst str = (v) => ({ userEnteredValue: { stringValue: v } });\nconst r = [];\n\n// Tabs\nconst jobsTab = tabs.find(t => t.sheetId === jobsGid);\nconst lettersTab = tabs.find(t => t.sheetId === LETTERS);\nconst settingsTab = tabs.find(t => t.sheetId === SETTINGS);\nif (lettersTab && settingsTab) return []; // already set up\nr.push({ updateSheetProperties: { properties: { sheetId: jobsGid, title: 'Jobs', index: 0, gridProperties: { frozenRowCount: 1 }, tabColorStyle: { rgbColor: rgb('#2563eb') } }, fields: 'title,index,gridProperties.frozenRowCount,tabColorStyle' } });\nif (!lettersTab) r.push({ addSheet: { properties: { sheetId: LETTERS, title: 'Letters', index: 1, gridProperties: { rowCount: 2000, columnCount: LETTER_COLS.length, frozenRowCount: 1 }, tabColorStyle: { rgbColor: rgb('#16a34a') } } } });\nif (!settingsTab) {\n  r.push({ addSheet: { properties: { sheetId: SETTINGS, title: 'Settings', index: 2, gridProperties: { rowCount: 40, columnCount: 3, frozenRowCount: 1 }, tabColorStyle: { rgbColor: rgb('#f59e0b') } } } });\n  // Defaults only when the tab is new, so re-running setup never overwrites someone's settings.\n  r.push({ updateCells: { start: { sheetId: SETTINGS, rowIndex: 1, columnIndex: 0 }, rows: SETTING_ROWS.map(row => ({ values: row.map(str) })), fields: 'userEnteredValue' } });\n}\nconst grow = (tab, sheetId, rows, columns) => {\n  if (!tab) return;\n  if (tab.gridProperties.rowCount < rows) r.push({ appendDimension: { sheetId, dimension: 'ROWS', length: rows - tab.gridProperties.rowCount } });\n  if (tab.gridProperties.columnCount < columns) r.push({ appendDimension: { sheetId, dimension: 'COLUMNS', length: columns - tab.gridProperties.columnCount } });\n};\ngrow(jobsTab, jobsGid, 2000, JOBS.length);\ngrow(lettersTab, LETTERS, 2000, LETTER_COLS.length);\n\n// Headers + header style\nconst header = (sheetId, names) => {\n  r.push({ updateCells: { start: { sheetId, rowIndex: 0, columnIndex: 0 }, rows: [{ values: names.map(str) }], fields: 'userEnteredValue' } });\n  r.push({ repeatCell: { range: { sheetId, startRowIndex: 0, endRowIndex: 1, startColumnIndex: 0, endColumnIndex: names.length },\n    cell: { userEnteredFormat: { backgroundColorStyle: { rgbColor: rgb('#1f2937') }, textFormat: { bold: true, foregroundColorStyle: { rgbColor: rgb('#ffffff') } }, verticalAlignment: 'MIDDLE', padding: { left: 6, right: 6, top: 4, bottom: 4 } } },\n    fields: 'userEnteredFormat(backgroundColorStyle,textFormat,verticalAlignment,padding)' } });\n  r.push({ updateDimensionProperties: { range: { sheetId, dimension: 'ROWS', startIndex: 0, endIndex: 1 }, properties: { pixelSize: 34 }, fields: 'pixelSize' } });\n  r.push({ repeatCell: { range: body(sheetId, 0, names.length), cell: { userEnteredFormat: { verticalAlignment: 'TOP', wrapStrategy: 'CLIP' } }, fields: 'userEnteredFormat(verticalAlignment,wrapStrategy)' } });\n};\nheader(jobsGid, JOBS);\nheader(LETTERS, LETTER_COLS);\nheader(SETTINGS, SETTING_COLS);\n\n// Column widths (0 = hidden)\nconst widths = (sheetId, map, names) => Object.entries(map).forEach(([name, px]) => {\n  const i = names.indexOf(name);\n  r.push({ updateDimensionProperties: { range: { sheetId, dimension: 'COLUMNS', startIndex: i, endIndex: i + 1 },\n    properties: px ? { pixelSize: px, hiddenByUser: false } : { hiddenByUser: true }, fields: px ? 'pixelSize,hiddenByUser' : 'hiddenByUser' } });\n});\nwidths(jobsGid, { Score: 64, Status: 110, Title: 320, Company: 180, Location: 130, Salary: 110, Source: 90, Found: 96, Posting: 90, Letter: 96, 'Contact Email': 200, Reason: 460, 'Sent At': 130, 'Job ID': 0 }, JOBS);\nwidths(LETTERS, { 'Job ID': 0, Company: 180, Title: 300, 'Cover Letter': 860, Written: 96 }, LETTER_COLS);\nwidths(SETTINGS, { Setting: 170, Value: 560, Help: 520 }, SETTING_COLS);\n\n// Text styles\nconst fmt = (range, f, fields) => r.push({ repeatCell: { range, cell: { userEnteredFormat: f }, fields } });\nfmt(body(jobsGid, col('Reason'), col('Reason') + 1), { wrapStrategy: 'WRAP' }, 'userEnteredFormat.wrapStrategy');\nfmt(body(jobsGid, col('Title'), col('Title') + 1), { wrapStrategy: 'WRAP', textFormat: { bold: true } }, 'userEnteredFormat(wrapStrategy,textFormat.bold)');\nfmt(body(jobsGid, col('Score'), col('Score') + 1), { horizontalAlignment: 'CENTER', textFormat: { bold: true } }, 'userEnteredFormat(horizontalAlignment,textFormat.bold)');\nfmt(body(LETTERS, 3, 4), { wrapStrategy: 'WRAP' }, 'userEnteredFormat.wrapStrategy');\nfmt(body(SETTINGS, 0, 1), { textFormat: { bold: true } }, 'userEnteredFormat.textFormat.bold');\nfmt(body(SETTINGS, 1, 2), { wrapStrategy: 'WRAP', backgroundColorStyle: { rgbColor: rgb('#fffbeb') } }, 'userEnteredFormat(wrapStrategy,backgroundColorStyle)');\nfmt(body(SETTINGS, 2, 3), { wrapStrategy: 'WRAP', textFormat: { italic: true, foregroundColorStyle: { rgbColor: rgb('#6b7280') } } }, 'userEnteredFormat(wrapStrategy,textFormat)');\n\n// Score colour scale: red < 50, amber ~65, green >= 85\nr.push({ addConditionalFormatRule: { index: 0, rule: { ranges: [body(jobsGid, col('Score'), col('Score') + 1)], gradientRule: {\n  minpoint: { colorStyle: { rgbColor: rgb('#f8d7da') }, type: 'NUMBER', value: '50' },\n  midpoint: { colorStyle: { rgbColor: rgb('#fff3cd') }, type: 'NUMBER', value: '65' },\n  maxpoint: { colorStyle: { rgbColor: rgb('#c7eed8') }, type: 'NUMBER', value: '85' } } } } });\n\n// Status dropdown + colours\nr.push({ setDataValidation: { range: body(jobsGid, col('Status'), col('Status') + 1), rule: { condition: { type: 'ONE_OF_LIST', values: STATUSES.map(v => ({ userEnteredValue: v })) }, showCustomUi: true, strict: false } } });\nconst statusColor = { approved: '#cfe2ff', applied: '#d1f0dc', sent: '#d1f0dc', interview: '#e5dbff', rejected: '#e9ecef', skip: '#e9ecef', 'ai-error': '#f8d7da' };\nObject.entries(statusColor).forEach(([value, hex]) => r.push({ addConditionalFormatRule: { index: 0, rule: { ranges: [body(jobsGid, col('Status'), col('Status') + 1)],\n  booleanRule: { condition: { type: 'TEXT_EQ', values: [{ userEnteredValue: value }] }, format: { backgroundColorStyle: { rgbColor: rgb(hex) } } } } } }));\nr.push({ addConditionalFormatRule: { index: 0, rule: { ranges: [body(jobsGid, 2, JOBS.length)],\n  booleanRule: { condition: { type: 'CUSTOM_FORMULA', values: [{ userEnteredValue: '=OR($B2=\"rejected\",$B2=\"skip\")' }] }, format: { textFormat: { foregroundColorStyle: { rgbColor: rgb('#9ca3af') } } } } } } });\n\n// Filter buttons on the Jobs header\nr.push({ setBasicFilter: { filter: { range: { sheetId: jobsGid, startRowIndex: 0, startColumnIndex: 0, endColumnIndex: JOBS.length } } } });\n\nreturn [{ json: { requests: r } }];\n"
+      }
+    },
+    {
+      "id": "s3",
+      "name": "Apply formatting",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        -320
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://sheets.googleapis.com/v4/spreadsheets/{{ $('Sheet info').first().json.spreadsheetId }}:batchUpdate",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ requests: $json.requests }) }}",
+        "options": {}
+      },
+      "onError": "stopWorkflow",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "jhGoogleSheets1",
+          "name": "Google Sheets"
+        }
+      }
+    },
+    {
+      "id": "e0",
+      "name": "Every 15 min",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        520
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "e1",
+      "name": "Approved rows",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        220,
+        520
+      ],
+      "parameters": {
+        "authentication": "oAuth2",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "={{ $env.GOOGLE_SHEET_URL }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "url",
+          "value": "={{ $env.GOOGLE_SHEET_URL.includes(\"gid=\") ? $env.GOOGLE_SHEET_URL : $env.GOOGLE_SHEET_URL.split(\"#\")[0] + \"#gid=0\" }}"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Status",
+              "lookupValue": "approved"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "jhGoogleSheets1",
+          "name": "Google Sheets"
+        }
+      }
+    },
+    {
+      "id": "e2",
+      "name": "Has email",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        520
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "Has email",
+              "leftValue": "={{ $json['Contact Email'] }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "e3",
+      "name": "Get letter",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        660,
+        520
+      ],
+      "parameters": {
+        "authentication": "oAuth2",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "={{ $env.GOOGLE_SHEET_URL }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Letters"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Job ID",
+              "lookupValue": "={{ $json['Job ID'] }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "jhGoogleSheets1",
+          "name": "Google Sheets"
+        }
+      }
+    },
+    {
+      "id": "e4",
+      "name": "Read CV for email",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        880,
+        520
+      ],
+      "parameters": {
+        "fileSelector": "/files/cv.pdf",
+        "options": {}
+      }
+    },
+    {
+      "id": "e5",
+      "name": "Send application",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1100,
+        520
+      ],
+      "parameters": {
+        "authentication": "oAuth2",
+        "sendTo": "={{ $('Approved rows').item.json['Contact Email'] }}",
+        "subject": "=Application: {{ $('Approved rows').item.json.Title }}",
+        "emailType": "text",
+        "message": "={{ $('Get letter').item.json['Cover Letter'] }}",
+        "options": {
+          "appendAttribution": false,
+          "attachmentsUi": {
+            "attachmentsBinary": [
+              {
+                "property": "data"
+              }
+            ]
+          }
+        }
+      },
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "jhGmail00000001",
+          "name": "Gmail"
+        }
+      }
+    },
+    {
+      "id": "e6",
+      "name": "Mark sent",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1320,
+        520
+      ],
+      "parameters": {
+        "authentication": "oAuth2",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "={{ $env.GOOGLE_SHEET_URL }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "url",
+          "value": "={{ $env.GOOGLE_SHEET_URL.includes(\"gid=\") ? $env.GOOGLE_SHEET_URL : $env.GOOGLE_SHEET_URL.split(\"#\")[0] + \"#gid=0\" }}"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Job ID": "={{ $('Approved rows').item.json['Job ID'] }}",
+            "Status": "sent",
+            "Sent At": "={{ $now.toFormat(\"yyyy-MM-dd HH:mm\") }}"
+          },
+          "matchingColumns": [
+            "Job ID"
+          ],
+          "schema": [
+            {
+              "id": "Job ID",
+              "displayName": "Job ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Sent At",
+              "displayName": "Sent At",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "jhGoogleSheets1",
+          "name": "Google Sheets"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Every morning": {
+      "main": [
+        [
+          {
+            "node": "Sheet info",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run now": {
+      "main": [
+        [
+          {
+            "node": "Sheet info",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Env": {
+      "main": [
+        [
+          {
+            "node": "Read Settings tab",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Settings tab": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings": {
+      "main": [
+        [
+          {
+            "node": "Read CV",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read CV": {
+      "main": [
+        [
+          {
+            "node": "CV to base64",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CV to base64": {
+      "main": [
+        [
+          {
+            "node": "Public IP",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Public IP": {
+      "main": [
+        [
+          {
+            "node": "Search list",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search list": {
+      "main": [
+        [
+          {
+            "node": "By source",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "By source": {
+      "main": [
+        [
+          {
+            "node": "Careerjet search",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Jooble search",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "LinkedIn searches",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Indeed prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Careerjet search": {
+      "main": [
+        [
+          {
+            "node": "All sources",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Jooble search": {
+      "main": [
+        [
+          {
+            "node": "All sources",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "LinkedIn searches": {
+      "main": [
+        [
+          {
+            "node": "LinkedIn (Apify)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LinkedIn (Apify)": {
+      "main": [
+        [
+          {
+            "node": "All sources",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "Indeed prompt": {
+      "main": [
+        [
+          {
+            "node": "Indeed (Claude)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Indeed (Claude)": {
+      "main": [
+        [
+          {
+            "node": "Indeed jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Indeed jobs": {
+      "main": [
+        [
+          {
+            "node": "All sources",
+            "type": "main",
+            "index": 3
+          }
+        ]
+      ]
+    },
+    "All sources": {
+      "main": [
+        [
+          {
+            "node": "Normalize jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize jobs": {
+      "main": [
+        [
+          {
+            "node": "Not seen before",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Not seen before": {
+      "main": [
+        [
+          {
+            "node": "Read Jobs tab",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Jobs tab": {
+      "main": [
+        [
+          {
+            "node": "New jobs only",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "New jobs only": {
+      "main": [
+        [
+          {
+            "node": "Claude score + letter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude score + letter": {
+      "main": [
+        [
+          {
+            "node": "To sheet rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "To sheet rows": {
+      "main": [
+        [
+          {
+            "node": "Good matches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Good matches": {
+      "main": [
+        [
+          {
+            "node": "Append to Letters",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append to Letters": {
+      "main": [
+        [
+          {
+            "node": "Append to Jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sheet info": {
+      "main": [
+        [
+          {
+            "node": "Get tabs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get tabs": {
+      "main": [
+        [
+          {
+            "node": "Build formatting",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Env",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build formatting": {
+      "main": [
+        [
+          {
+            "node": "Apply formatting",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every 15 min": {
+      "main": [
+        [
+          {
+            "node": "Approved rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approved rows": {
+      "main": [
+        [
+          {
+            "node": "Has email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has email": {
+      "main": [
+        [
+          {
+            "node": "Get letter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get letter": {
+      "main": [
+        [
+          {
+            "node": "Read CV for email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read CV for email": {
+      "main": [
+        [
+          {
+            "node": "Send application",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send application": {
+      "main": [
+        [
+          {
+            "node": "Mark sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}
