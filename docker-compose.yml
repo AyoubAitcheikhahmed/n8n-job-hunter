@@ -1,0 +1,22 @@
+services:
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:2.46.6
+    restart: unless-stopped
+    ports:
+      - "${HOST_PORT:-5678}:5678"
+    env_file: .env
+    environment:
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"   # workflows read settings via $env
+      N8N_RESTRICT_FILE_ACCESS_TO: /files
+      GENERIC_TIMEZONE: ${TIMEZONE:-Europe/Brussels}
+      TZ: ${TIMEZONE:-Europe/Brussels}
+      WEBHOOK_URL: http://localhost:${HOST_PORT:-5678}/   # OAuth callback must match the host port
+    entrypoint: ["/bin/sh", "/init.sh"]
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./init.sh:/init.sh:ro
+      - ./workflows:/workflows:ro
+      - ./files:/files:ro
+
+volumes:
+  n8n_data:

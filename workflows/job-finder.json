@@ -1,0 +1,563 @@
+{
+  "id": "jobhunterFind01",
+  "name": "Jobs 1 - Find, score, draft",
+  "nodes": [
+    {
+      "id": "a1",
+      "name": "Every morning",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "a0",
+      "name": "Run now",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        200
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "a2",
+      "name": "Config (from .env)",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "c1",
+              "name": "position",
+              "value": "={{ $env.JOB_POSITION }}",
+              "type": "string"
+            },
+            {
+              "id": "c2",
+              "name": "joobleHost",
+              "value": "={{ $env.JOOBLE_HOST || \"jooble.org\" }}",
+              "type": "string"
+            },
+            {
+              "id": "c2b",
+              "name": "careerjetLocale",
+              "value": "={{ $env.CAREERJET_LOCALE || \"en_GB\" }}",
+              "type": "string"
+            },
+            {
+              "id": "c3",
+              "name": "location",
+              "value": "={{ $env.JOB_LOCATION }}",
+              "type": "string"
+            },
+            {
+              "id": "c4",
+              "name": "maxItems",
+              "value": "={{ Number($env.JOB_MAX_ITEMS || 30) }}",
+              "type": "number"
+            },
+            {
+              "id": "c5",
+              "name": "minScore",
+              "value": "={{ Number($env.JOB_MIN_SCORE || 65) }}",
+              "type": "number"
+            },
+            {
+              "id": "c6",
+              "name": "model",
+              "value": "={{ $env.CLAUDE_MODEL || 'claude-sonnet-5-5' }}",
+              "type": "string"
+            },
+            {
+              "id": "c7",
+              "name": "myName",
+              "value": "={{ $env.MY_NAME }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a3",
+      "name": "Read CV",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "fileSelector": "/files/cv.pdf",
+        "options": {}
+      }
+    },
+    {
+      "id": "a4",
+      "name": "CV to base64",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "operation": "binaryToPropery",
+        "destinationKey": "cv",
+        "options": {}
+      }
+    },
+    {
+      "id": "a6",
+      "name": "New jobs only",
+      "type": "n8n-nodes-base.removeDuplicates",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        0
+      ],
+      "parameters": {
+        "operation": "removeItemsRepeatedInPreviousExecutions",
+        "dedupeValue": "={{ $json.id }}"
+      }
+    },
+    {
+      "id": "a7",
+      "name": "Claude score + letter",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1980,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-api-key",
+              "value": "={{ $env.ANTHROPIC_API_KEY }}"
+            },
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ (c => JSON.stringify({ model: c.model, max_tokens: 2000, system: 'You screen job postings for the candidate whose CV is attached and write cover letters. Reply with ONLY a JSON object, no markdown: {\"score\": 0-100 fit between CV and job, \"reason\": one sentence, \"contact_email\": recruiter/HR email found in the posting or empty string, \"cover_letter\": tailored cover letter signed by ' + c.myName + ', in the same language as the posting, max 250 words, plain text; empty string if score < ' + c.minScore + '}', messages: [{ role: 'user', content: [ { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: $('CV to base64').first().json.cv }, cache_control: { type: 'ephemeral' } }, { type: 'text', text: 'JOB: ' + $json.title + ' at ' + $json.company + ' (' + $json.location + ')\\n' + String($json.description || '').slice(0, 8000) } ] }] }))($('Config (from .env)').first().json) }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 1000
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "a8",
+      "name": "To sheet row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2200,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const jobs = $('New jobs only').all();\nreturn $input.all().map((item, i) => {\n  const job = jobs[i].json;\n  const text = item.json.content?.[0]?.text ?? '';\n  let ai, status = 'new';\n  try {\n    ai = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1));\n  } catch {\n    // ponytail: keep failed rows visible in the sheet instead of silently dropping them\n    ai = { score: 0, reason: 'AI error: ' + (text || JSON.stringify(item.json.error ?? item.json)).slice(0, 300) };\n    status = 'ai-error';\n  }\n  return { json: {\n    'Job ID': job.id,\n    'Found': new Date().toISOString().slice(0, 10),\n    'Title': job.title,\n    'Company': job.company,\n    'Location': job.location,\n    'URL': job.url,\n    'Score': ai.score ?? 0,\n    'Reason': ai.reason ?? '',\n    'Contact Email': ai.contact_email ?? '',\n    'Cover Letter': ai.cover_letter ?? '',\n    'Status': status,\n  }};\n});"
+      }
+    },
+    {
+      "id": "a9",
+      "name": "Good matches",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        2420,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "f1",
+              "leftValue": "={{ $json.Score }}",
+              "rightValue": "={{ $('Config (from .env)').first().json.minScore }}",
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            },
+            {
+              "id": "f2",
+              "leftValue": "={{ $json.Status }}",
+              "rightValue": "ai-error",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "or"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a10",
+      "name": "Append to Jobs sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2640,
+        0
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "jhGoogleSheets1",
+          "name": "Google Sheets"
+        }
+      },
+      "parameters": {
+        "authentication": "oAuth2",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "={{ $env.GOOGLE_SHEET_URL }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Jobs"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "s0",
+      "name": "Public IP",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        0
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "url": "https://api.ipify.org?format=json",
+        "options": {}
+      }
+    },
+    {
+      "id": "s1",
+      "name": "Jooble search",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        -120
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ \"https://\" + $(\"Config (from .env)\").first().json.joobleHost + \"/api/\" + ($env.JOOBLE_API_KEY || \"missing\") }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ keywords: $(\"Config (from .env)\").first().json.position, location: $(\"Config (from .env)\").first().json.location, page: 1, ResultOnPage: $(\"Config (from .env)\").first().json.maxItems }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "s2",
+      "name": "Careerjet search",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        120
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "url": "https://search.api.careerjet.net/v4/query",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ \"Basic \" + Buffer.from(($env.CAREERJET_API_KEY || \"missing\") + \":\").toString(\"base64\") }}"
+            }
+          ]
+        },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "keywords",
+              "value": "={{ $(\"Config (from .env)\").first().json.position }}"
+            },
+            {
+              "name": "location",
+              "value": "={{ $(\"Config (from .env)\").first().json.location }}"
+            },
+            {
+              "name": "locale_code",
+              "value": "={{ $(\"Config (from .env)\").first().json.careerjetLocale }}"
+            },
+            {
+              "name": "sort",
+              "value": "date"
+            },
+            {
+              "name": "page_size",
+              "value": "={{ $(\"Config (from .env)\").first().json.maxItems }}"
+            },
+            {
+              "name": "fragment_size",
+              "value": "2000"
+            },
+            {
+              "name": "user_ip",
+              "value": "={{ $(\"Public IP\").first().json.ip }}"
+            },
+            {
+              "name": "user_agent",
+              "value": "Mozilla/5.0 (n8n-job-hunter)"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "s3",
+      "name": "Both sources",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        1320,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "s4",
+      "name": "Normalize jobs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Jooble and Careerjet both return { jobs: [...] }; a failed/unconfigured source returns an error item and is skipped.\nconst norm = (s) => String(s ?? '').toLowerCase().replace(/\\s+/g, ' ').trim();\nconst seen = new Set();\nconst out = [];\nfor (const { json } of $input.all()) {\n  for (const j of json.jobs ?? []) {\n    // ponytail: title+company as ID also dedupes the same job listed on both sources\n    const id = `${norm(j.title)}|${norm(j.company)}`;\n    if (seen.has(id)) continue;\n    seen.add(id);\n    out.push({ json: {\n      id,\n      title: j.title,\n      company: j.company ?? '',\n      location: j.location ?? j.locations ?? '',\n      description: String(j.snippet ?? j.description ?? '').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' '),\n      url: j.link ?? j.url,\n      source: j.link ? 'Jooble' : 'Careerjet',\n    }});\n  }\n}\nreturn out;\n"
+      }
+    }
+  ],
+  "connections": {
+    "Every morning": {
+      "main": [
+        [
+          {
+            "node": "Config (from .env)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config (from .env)": {
+      "main": [
+        [
+          {
+            "node": "Read CV",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read CV": {
+      "main": [
+        [
+          {
+            "node": "CV to base64",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CV to base64": {
+      "main": [
+        [
+          {
+            "node": "Public IP",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "New jobs only": {
+      "main": [
+        [
+          {
+            "node": "Claude score + letter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude score + letter": {
+      "main": [
+        [
+          {
+            "node": "To sheet row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "To sheet row": {
+      "main": [
+        [
+          {
+            "node": "Good matches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Good matches": {
+      "main": [
+        [
+          {
+            "node": "Append to Jobs sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run now": {
+      "main": [
+        [
+          {
+            "node": "Config (from .env)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Public IP": {
+      "main": [
+        [
+          {
+            "node": "Jooble search",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Careerjet search",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Jooble search": {
+      "main": [
+        [
+          {
+            "node": "Both sources",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Careerjet search": {
+      "main": [
+        [
+          {
+            "node": "Both sources",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Both sources": {
+      "main": [
+        [
+          {
+            "node": "Normalize jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize jobs": {
+      "main": [
+        [
+          {
+            "node": "New jobs only",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}

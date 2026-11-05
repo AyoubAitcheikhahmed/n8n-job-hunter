@@ -1,0 +1,2 @@
+# init.sh runs inside Linux; CRLF from a Windows checkout would break it
+*.sh text eol=lf
