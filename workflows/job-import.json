@@ -1,0 +1,594 @@
+{
+  "id": "jobhunterImport1",
+  "name": "Jobs 3 - Import jobs (Indeed via Claude)",
+  "nodes": [
+    {
+      "id": "imp0",
+      "name": "Import webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "import-jobs",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "webhookId": "jobhunter-import-jobs"
+    },
+    {
+      "id": "imp1",
+      "name": "Check secret",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "s1",
+              "leftValue": "={{ !!$env.IMPORT_SECRET && $json.headers['x-import-secret'] === $env.IMPORT_SECRET }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "imp2",
+      "name": "Config (from .env)",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "Config (from .env)0",
+              "name": "positions",
+              "value": "={{ $env.JOB_POSITIONS || $env.JOB_POSITION }}",
+              "type": "string"
+            },
+            {
+              "id": "Config (from .env)1",
+              "name": "locations",
+              "value": "={{ $env.JOB_LOCATIONS || $env.JOB_LOCATION }}",
+              "type": "string"
+            },
+            {
+              "id": "Config (from .env)2",
+              "name": "exclude",
+              "value": "={{ $env.JOB_EXCLUDE || \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "Config (from .env)3",
+              "name": "joobleHost",
+              "value": "={{ $env.JOOBLE_HOST || \"jooble.org\" }}",
+              "type": "string"
+            },
+            {
+              "id": "Config (from .env)4",
+              "name": "careerjetLocale",
+              "value": "={{ $env.CAREERJET_LOCALE || \"en_GB\" }}",
+              "type": "string"
+            },
+            {
+              "id": "Config (from .env)5",
+              "name": "maxItems",
+              "value": "={{ Number($env.JOB_MAX_ITEMS || 20) }}",
+              "type": "number"
+            },
+            {
+              "id": "Config (from .env)6",
+              "name": "minScore",
+              "value": "={{ Number($env.JOB_MIN_SCORE || 65) }}",
+              "type": "number"
+            },
+            {
+              "id": "Config (from .env)7",
+              "name": "model",
+              "value": "={{ $env.CLAUDE_MODEL || \"claude-sonnet-5-5\" }}",
+              "type": "string"
+            },
+            {
+              "id": "Config (from .env)8",
+              "name": "myName",
+              "value": "={{ $env.MY_NAME }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "imp3",
+      "name": "Read CV",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "fileSelector": "/files/cv.pdf",
+        "options": {}
+      }
+    },
+    {
+      "id": "imp4",
+      "name": "CV to base64",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "operation": "binaryToPropery",
+        "destinationKey": "cv",
+        "options": {}
+      }
+    },
+    {
+      "id": "imp5",
+      "name": "Read Profile (optional)",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        1100,
+        0
+      ],
+      "parameters": {
+        "fileSelector": "/files/profile.json",
+        "options": {}
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "imp6",
+      "name": "Profile to text",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        1320,
+        0
+      ],
+      "parameters": {
+        "operation": "text",
+        "destinationKey": "text",
+        "options": {}
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "imp7",
+      "name": "Read Letter example (optional)",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        1540,
+        0
+      ],
+      "parameters": {
+        "fileSelector": "/files/letter-example.txt",
+        "options": {}
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "imp8",
+      "name": "Letter example to text",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        1760,
+        0
+      ],
+      "parameters": {
+        "operation": "text",
+        "destinationKey": "text",
+        "options": {}
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "imp9",
+      "name": "Imported jobs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1980,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Body: { jobs: [{ title, company, location, url, description, salary?, contact_email?, source? }] }\nconst c = $('Config (from .env)').first().json;\nconst norm = (s) => String(s ?? '').toLowerCase().replace(/\\s+/g, ' ').trim();\nconst exclude = String(c.exclude || '').split(',').map(norm).filter(Boolean);\nconst seen = new Set();\nconst out = [];\nfor (const j of $('Import webhook').first().json.body?.jobs ?? []) {\n  const id = `${norm(j.title)}|${norm(j.company)}`;\n  if (!j.title || seen.has(id) || exclude.some(w => norm(j.title).includes(w))) continue;\n  seen.add(id);\n  out.push({ json: { id, title: j.title, company: j.company ?? '', location: j.location ?? '', salary: j.salary ?? '',\n    description: String(j.description ?? ''), url: j.url ?? '', source: j.source ?? 'Indeed' } });\n}\nreturn out;\n"
+      }
+    },
+    {
+      "id": "imp10",
+      "name": "New jobs only",
+      "type": "n8n-nodes-base.removeDuplicates",
+      "typeVersion": 2,
+      "position": [
+        2200,
+        0
+      ],
+      "parameters": {
+        "operation": "removeItemsRepeatedInPreviousExecutions",
+        "dedupeValue": "={{ $json.id }}"
+      }
+    },
+    {
+      "id": "imp11",
+      "name": "Claude score + letter",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2420,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-api-key",
+              "value": "={{ $env.ANTHROPIC_API_KEY }}"
+            },
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ (c => JSON.stringify({\n  model: c.model,\n  max_tokens: 2000,\n  system: 'You screen job postings for the candidate described in the attached CV and extra details, and write their cover letters. '\n    + 'Reply with ONLY a JSON object, no markdown: {\"score\": 0-100 fit between the candidate and the job, \"reason\": one short sentence, '\n    + '\"contact_email\": recruiter/HR email found in the posting or empty string, \"cover_letter\": the letter as plain text with blank lines between paragraphs}. '\n    + 'Cover letter rules: write it in the language of the posting; if a style example is given, match its tone, length, paragraph structure and closing; '\n    + 'address the contact person by name if the posting names one, otherwise a neutral greeting; only state facts found in the CV, extra details or style example; '\n    + 'sign with ' + c.myName + '. Return an empty cover_letter if score < ' + c.minScore + '.',\n  messages: [{ role: 'user', content: [\n    { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: $('CV to base64').first().json.cv } },\n    { type: 'text', text: 'Extra candidate details:\\n' + ($('Profile to text').first().json.text || 'none') },\n    { type: 'text', text: 'Style example of a cover letter the candidate wrote:\\n' + ($('Letter example to text').first().json.text || 'none'), cache_control: { type: 'ephemeral' } },\n    { type: 'text', text: 'JOB: ' + $json.title + ' at ' + $json.company + ' (' + $json.location + ')\\n' + String($json.description || '').slice(0, 8000) },\n  ] }],\n}))($('Config (from .env)').first().json) }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 1000
+            }
+          }
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "imp12",
+      "name": "To sheet rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2640,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const jobs = $('New jobs only').all();\n// Values starting with these would run as formulas in the sheet; prefix them so they stay text.\nconst safe = (v) => /^[=+\\-@]/.test(String(v ?? '')) ? \"'\" + v : (v ?? '');\nconst q = (v) => String(v ?? '').replace(/\"/g, '\"\"');\nreturn $input.all().map((item, i) => {\n  const job = jobs[i].json;\n  const text = item.json.content?.[0]?.text ?? '';\n  let ai, status = 'new';\n  try {\n    ai = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1));\n  } catch {\n    // ponytail: keep failed rows visible in the sheet instead of silently dropping them\n    ai = { score: 0, reason: 'AI error: ' + (text || JSON.stringify(item.json.error ?? item.json)).slice(0, 300) };\n    status = 'ai-error';\n  }\n  const found = new Date().toISOString().slice(0, 10);\n  return { json: {\n    // Jobs tab (formulas allowed)\n    'Score': ai.score ?? 0,\n    'Status': status,\n    'Title': safe(job.title),\n    'Company': safe(job.company),\n    'Location': safe(job.location),\n    'Salary': safe(job.salary),\n    'Source': job.source,\n    'Found': found,\n    'Posting': job.url ? `=HYPERLINK(\"${q(job.url)}\",\"Open job\")` : '',\n    'Letter': ai.cover_letter ? `=HYPERLINK(\"#gid=1001&range=D\"&MATCH(\"${q(job.id)}\",Letters!A:A,0),\"Open letter\")` : '',\n    'Contact Email': safe(ai.contact_email),\n    'Reason': safe(ai.reason),\n    'Job ID': job.id,\n    // Letters tab (written as raw text)\n    'Cover Letter': ai.cover_letter ?? '',\n    'Written': found,\n  }};\n});\n"
+      }
+    },
+    {
+      "id": "imp13",
+      "name": "Good matches",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        2860,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "f1",
+              "leftValue": "={{ $json.Score }}",
+              "rightValue": "={{ $('Config (from .env)').first().json.minScore }}",
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            },
+            {
+              "id": "f2",
+              "leftValue": "={{ $json.Status }}",
+              "rightValue": "ai-error",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "or"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "imp14",
+      "name": "Append to Letters",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        3080,
+        0
+      ],
+      "parameters": {
+        "authentication": "oAuth2",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "={{ $env.GOOGLE_SHEET_URL }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Letters"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {
+          "cellFormat": "RAW",
+          "handlingExtraData": "ignoreIt"
+        }
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "jhGoogleSheets1",
+          "name": "Google Sheets"
+        }
+      }
+    },
+    {
+      "id": "imp15",
+      "name": "Append to Jobs",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        3300,
+        0
+      ],
+      "parameters": {
+        "authentication": "oAuth2",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "={{ $env.GOOGLE_SHEET_URL }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "url",
+          "value": "={{ $env.GOOGLE_SHEET_URL.includes(\"gid=\") ? $env.GOOGLE_SHEET_URL : $env.GOOGLE_SHEET_URL.split(\"#\")[0] + \"#gid=0\" }}"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {
+          "cellFormat": "USER_ENTERED",
+          "handlingExtraData": "ignoreIt"
+        }
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "jhGoogleSheets1",
+          "name": "Google Sheets"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Import webhook": {
+      "main": [
+        [
+          {
+            "node": "Check secret",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check secret": {
+      "main": [
+        [
+          {
+            "node": "Config (from .env)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config (from .env)": {
+      "main": [
+        [
+          {
+            "node": "Read CV",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read CV": {
+      "main": [
+        [
+          {
+            "node": "CV to base64",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CV to base64": {
+      "main": [
+        [
+          {
+            "node": "Read Profile (optional)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Profile (optional)": {
+      "main": [
+        [
+          {
+            "node": "Profile to text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Profile to text": {
+      "main": [
+        [
+          {
+            "node": "Read Letter example (optional)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Letter example (optional)": {
+      "main": [
+        [
+          {
+            "node": "Letter example to text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Letter example to text": {
+      "main": [
+        [
+          {
+            "node": "Imported jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Imported jobs": {
+      "main": [
+        [
+          {
+            "node": "New jobs only",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "New jobs only": {
+      "main": [
+        [
+          {
+            "node": "Claude score + letter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude score + letter": {
+      "main": [
+        [
+          {
+            "node": "To sheet rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "To sheet rows": {
+      "main": [
+        [
+          {
+            "node": "Good matches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Good matches": {
+      "main": [
+        [
+          {
+            "node": "Append to Letters",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append to Letters": {
+      "main": [
+        [
+          {
+            "node": "Append to Jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}

@@ -21,5 +21,6 @@ n8n import:workflow --separate --input=/workflows
 # Import leaves workflows inactive; switch them back on so schedules survive restarts.
 n8n publish:workflow --id=jobhunterFind01
 n8n publish:workflow --id=jobhunterSend01
+n8n publish:workflow --id=jobhunterImport1
 
 exec n8n start

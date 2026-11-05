@@ -86,3 +86,12 @@ Workflows are re-imported from `workflows/` on every start, so any change made i
 - **Jooble:** free, 500 requests per key in total. Each title × location pair uses one request per day, so 2 titles × 3 locations lasts about 80 days.
 - **Careerjet:** free with a publisher account.
 - **Claude:** one call per new job (roughly 1–2 cents each). Your CV, profile and example letter are cached between calls.
+
+## Indeed (optional, via Claude)
+
+Indeed has no free API, but Claude's Indeed connector does. If you use the Claude desktop app with the Indeed connector enabled:
+
+1. Set `IMPORT_SECRET` in `.env` to any random string and run `docker compose up -d`.
+2. In Claude, create a daily scheduled task (e.g. 7:30) with the contents of [`indeed-task.md`](indeed-task.md) as its prompt, run from this folder.
+
+Each run searches Indeed for your titles × locations, fetches the full job descriptions, and posts them to **Jobs 3 – Import jobs**, which scores them, writes letters and fills the sheet like Jobs 1. Indeed postings often include a recruiter email, so Jobs 2 can send those applications directly. The task only runs while the Claude app is open; a missed run happens on the next launch.
