@@ -490,25 +490,11 @@
     },
     {
       "id": "f19",
-      "name": "Not seen before",
-      "type": "n8n-nodes-base.removeDuplicates",
-      "typeVersion": 2,
-      "position": [
-        4400,
-        0
-      ],
-      "parameters": {
-        "operation": "removeItemsRepeatedInPreviousExecutions",
-        "dedupeValue": "={{ $json.id }}"
-      }
-    },
-    {
-      "id": "f20",
       "name": "Read Jobs tab",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
       "position": [
-        4620,
+        4400,
         0
       ],
       "parameters": {
@@ -536,25 +522,25 @@
       "alwaysOutputData": true
     },
     {
-      "id": "f21",
+      "id": "f20",
       "name": "New jobs only",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        4840,
+        4620,
         0
       ],
       "parameters": {
-        "jsCode": "// Skip jobs already in the sheet (manual runs don't record history, and other workflows add rows too).\nconst have = new Set($input.all().map(i => i.json['Job ID']).filter(Boolean));\nreturn $('Not seen before').all().filter(i => !have.has(i.json.id));\n"
+        "jsCode": "// Skip jobs already in the sheet, and jobs scored on an earlier day (remembered only by scheduled runs).\nconst have = new Set($input.all().map(i => i.json['Job ID']).filter(Boolean));\nconst scored = $getWorkflowStaticData('global').scored ?? {};\nreturn $('Normalize jobs').all().filter(i => !have.has(i.json.id) && !scored[i.json.id]);\n"
       }
     },
     {
-      "id": "f22",
+      "id": "f21",
       "name": "Claude score + letter",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        5060,
+        4840,
         0
       ],
       "parameters": {
@@ -591,25 +577,25 @@
       "waitBetweenTries": 5000
     },
     {
-      "id": "f23",
+      "id": "f22",
       "name": "To sheet rows",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        5280,
+        5060,
         0
       ],
       "parameters": {
-        "jsCode": "const jobs = $('New jobs only').all();\n// Values starting with these would run as formulas in the sheet; prefix them so they stay text.\nconst safe = (v) => /^[=+\\-@]/.test(String(v ?? '')) ? \"'\" + v : (v ?? '');\nconst q = (v) => String(v ?? '').replace(/\"/g, '\"\"');\nreturn $input.all().map((item, i) => {\n  const job = jobs[i].json;\n  const text = item.json.content?.[0]?.text ?? '';\n  let ai, status = 'new';\n  try {\n    ai = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1));\n  } catch {\n    // ponytail: keep failed rows visible in the sheet instead of silently dropping them\n    ai = { score: 0, reason: 'AI error: ' + (text || JSON.stringify(item.json.error ?? item.json)).slice(0, 300) };\n    status = 'ai-error';\n  }\n  const found = new Date().toISOString().slice(0, 10);\n  return { json: {\n    'Score': ai.score ?? 0,\n    'Status': status,\n    'Title': safe(job.title),\n    'Company': safe(job.company),\n    'Location': safe(job.location),\n    'Salary': safe(job.salary),\n    'Source': job.source,\n    'Found': found,\n    'Posting': job.url ? `=HYPERLINK(\"${q(job.url)}\",\"Open job\")` : '',\n    'Letter': ai.cover_letter ? `=HYPERLINK(\"#gid=1001&range=D\"&MATCH(\"${q(job.id)}\",Letters!A:A,0),\"Open letter\")` : '',\n    'Contact Email': safe(ai.contact_email),\n    'Reason': safe(ai.reason),\n    'Job ID': job.id,\n    'Cover Letter': ai.cover_letter ?? '',\n    'Written': found,\n  }};\n});\n"
+        "jsCode": "const jobs = $('New jobs only').all();\n// Values starting with these would run as formulas in the sheet; prefix them so they stay text.\nconst safe = (v) => /^[=+\\-@]/.test(String(v ?? '')) ? \"'\" + v : (v ?? '');\nconst q = (v) => String(v ?? '').replace(/\"/g, '\"\"');\nconst found = new Date().toISOString().slice(0, 10);\nconst store = $getWorkflowStaticData('global');\nstore.scored ??= {};\n// Forget jobs scored more than 60 days ago so the memory stays small.\nfor (const [id, day] of Object.entries(store.scored)) if (day < new Date(Date.now() - 60 * 864e5).toISOString().slice(0, 10)) delete store.scored[id];\nconst rows = [], errors = [];\n$input.all().forEach((item, i) => {\n  const job = jobs[i].json;\n  const text = item.json.content?.[0]?.text ?? '';\n  let ai;\n  try {\n    ai = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1));\n  } catch {\n    // Failed jobs are not written or remembered, so the next run tries them again.\n    errors.push(String(item.json.error?.message ?? text ?? 'no reply').slice(0, 300));\n    return;\n  }\n  store.scored[job.id] = found;\n  rows.push({ json: {\n    'Score': ai.score ?? 0,\n    'Status': 'new',\n    'Title': safe(job.title),\n    'Company': safe(job.company),\n    'Location': safe(job.location),\n    'Salary': safe(job.salary),\n    'Source': job.source,\n    'Found': found,\n    'Posting': job.url ? `=HYPERLINK(\"${q(job.url)}\",\"Open job\")` : '',\n    'Letter': ai.cover_letter ? `=HYPERLINK(\"#gid=1001&range=D\"&MATCH(\"${q(job.id)}\",Letters!A:A,0),\"Open letter\")` : '',\n    'Contact Email': safe(ai.contact_email),\n    'Reason': safe(ai.reason),\n    'Job ID': job.id,\n    'Cover Letter': ai.cover_letter ?? '',\n    'Written': found,\n  }});\n});\n// Every call failed (e.g. no API credit): fail the run so it shows as an error in n8n.\nif (errors.length && !rows.length) throw new Error('Claude scoring failed for all ' + errors.length + ' jobs: ' + errors[0]);\nreturn rows;\n"
       }
     },
     {
-      "id": "f24",
+      "id": "f23",
       "name": "Good matches",
       "type": "n8n-nodes-base.filter",
       "typeVersion": 2.2,
       "position": [
-        5500,
+        5280,
         0
       ],
       "parameters": {
@@ -629,29 +615,20 @@
                 "type": "number",
                 "operation": "gte"
               }
-            },
-            {
-              "id": "f2",
-              "leftValue": "={{ $json.Status }}",
-              "rightValue": "ai-error",
-              "operator": {
-                "type": "string",
-                "operation": "equals"
-              }
             }
           ],
-          "combinator": "or"
+          "combinator": "and"
         },
         "options": {}
       }
     },
     {
-      "id": "f25",
+      "id": "f24",
       "name": "Append to Letters",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
       "position": [
-        5720,
+        5500,
         0
       ],
       "parameters": {
@@ -686,12 +663,12 @@
       }
     },
     {
-      "id": "f26",
+      "id": "f25",
       "name": "Append to Jobs",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
       "position": [
-        5940,
+        5720,
         0
       ],
       "parameters": {
@@ -1289,17 +1266,6 @@
       ]
     },
     "Normalize jobs": {
-      "main": [
-        [
-          {
-            "node": "Not seen before",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Not seen before": {
       "main": [
         [
           {
