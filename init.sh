@@ -18,5 +18,8 @@ fi
 
 # ponytail: workflows are overwritten on every start so a git pull updates them; settings live in .env, not in the UI.
 n8n import:workflow --separate --input=/workflows
+# Import leaves workflows inactive; switch them back on so schedules survive restarts.
+n8n publish:workflow --id=jobhunterFind01
+n8n publish:workflow --id=jobhunterSend01
 
 exec n8n start

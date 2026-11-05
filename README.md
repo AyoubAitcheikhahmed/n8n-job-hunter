@@ -51,7 +51,7 @@ Then:
 1. Open http://localhost:5678 and create your n8n login.
 2. Open **Credentials**. For **Google Sheets** and for **Gmail**, click **Sign in with Google**.
 3. Open **Jobs 1** and click **Execute workflow** to test it. Check that rows show up in the sheet.
-4. Switch on both workflows (**Jobs 1** and **Jobs 2**).
+4. Both workflows switch on automatically at every start (Jobs 1 daily at 8:00, Jobs 2 every 15 minutes).
 
 ## Daily use
 
