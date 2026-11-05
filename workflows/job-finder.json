@@ -263,8 +263,8 @@
         },
         "sheetName": {
           "__rl": true,
-          "mode": "id",
-          "value": "0"
+          "mode": "url",
+          "value": "={{ $env.GOOGLE_SHEET_URL.includes(\"gid=\") ? $env.GOOGLE_SHEET_URL : $env.GOOGLE_SHEET_URL.split(\"#\")[0] + \"#gid=0\" }}"
         },
         "columns": {
           "mappingMode": "autoMapInputData",

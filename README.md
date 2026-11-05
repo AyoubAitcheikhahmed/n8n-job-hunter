@@ -29,7 +29,7 @@ Create a Google Sheet with this header row in the first tab:
 | Job ID | Found | Title | Company | Location | URL | Score | Reason | Contact Email | Cover Letter | Status | Sent At |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 
-Put its URL in `GOOGLE_SHEET_URL`.
+Copy its URL from the browser address bar (including `#gid=...`, which picks the tab) into `GOOGLE_SHEET_URL`.
 
 ### 3. Google OAuth client (one time, ~5 min)
 
