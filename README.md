@@ -20,7 +20,7 @@ git clone <this repo> && cd n8n-job-hunter
 cp .env.example .env
 ```
 
-Fill in `.env`, and put your CV at `files/cv.pdf`.
+Fill in `.env`, and put your CV at `files/cv.pdf`. Optionally add `files/profile.json` (or any text) with more detail about your experience; Claude uses it for scoring and letters.
 
 ### 2. Google Sheet
 

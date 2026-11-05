@@ -172,7 +172,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ (c => JSON.stringify({ model: c.model, max_tokens: 2000, system: 'You screen job postings for the candidate whose CV is attached and write cover letters. Reply with ONLY a JSON object, no markdown: {\"score\": 0-100 fit between CV and job, \"reason\": one sentence, \"contact_email\": recruiter/HR email found in the posting or empty string, \"cover_letter\": tailored cover letter signed by ' + c.myName + ', in the same language as the posting, max 250 words, plain text; empty string if score < ' + c.minScore + '}', messages: [{ role: 'user', content: [ { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: $('CV to base64').first().json.cv }, cache_control: { type: 'ephemeral' } }, { type: 'text', text: 'JOB: ' + $json.title + ' at ' + $json.company + ' (' + $json.location + ')\\n' + String($json.description || '').slice(0, 8000) } ] }] }))($('Config (from .env)').first().json) }}",
+        "jsonBody": "={{ (c => JSON.stringify({ model: c.model, max_tokens: 2000, system: 'You screen job postings for the candidate whose CV is attached and write cover letters. Reply with ONLY a JSON object, no markdown: {\"score\": 0-100 fit between CV and job, \"reason\": one sentence, \"contact_email\": recruiter/HR email found in the posting or empty string, \"cover_letter\": tailored cover letter signed by ' + c.myName + ', in the same language as the posting, max 250 words, plain text; empty string if score < ' + c.minScore + '}', messages: [{ role: 'user', content: [ { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: $('CV to base64').first().json.cv } }, { type: 'text', text: 'Extra candidate details (may be empty): ' + ($('Profile to text').first().json.profile || 'none'), cache_control: { type: 'ephemeral' } }, { type: 'text', text: 'JOB: ' + $json.title + ' at ' + $json.company + ' (' + $json.location + ')\\n' + String($json.description || '').slice(0, 8000) } ] }] }))($('Config (from .env)').first().json) }}",
         "options": {
           "batching": {
             "batch": {
@@ -397,6 +397,37 @@
       "parameters": {
         "jsCode": "// Jooble and Careerjet both return { jobs: [...] }; a failed/unconfigured source returns an error item and is skipped.\nconst norm = (s) => String(s ?? '').toLowerCase().replace(/\\s+/g, ' ').trim();\nconst seen = new Set();\nconst out = [];\nfor (const { json } of $input.all()) {\n  for (const j of json.jobs ?? []) {\n    // ponytail: title+company as ID also dedupes the same job listed on both sources\n    const id = `${norm(j.title)}|${norm(j.company)}`;\n    if (seen.has(id)) continue;\n    seen.add(id);\n    out.push({ json: {\n      id,\n      title: j.title,\n      company: j.company ?? '',\n      location: j.location ?? j.locations ?? '',\n      description: String(j.snippet ?? j.description ?? '').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' '),\n      url: j.link ?? j.url,\n      source: j.link ? 'Jooble' : 'Careerjet',\n    }});\n  }\n}\nreturn out;\n"
       }
+    },
+    {
+      "id": "p1",
+      "name": "Read profile (optional)",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        660,
+        200
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "fileSelector": "/files/profile.json",
+        "options": {}
+      }
+    },
+    {
+      "id": "p2",
+      "name": "Profile to text",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        880,
+        200
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "operation": "text",
+        "destinationKey": "profile",
+        "options": {}
+      }
     }
   ],
   "connections": {
@@ -437,7 +468,7 @@
       "main": [
         [
           {
-            "node": "Public IP",
+            "node": "Read profile (optional)",
             "type": "main",
             "index": 0
           }
@@ -553,6 +584,28 @@
         [
           {
             "node": "New jobs only",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read profile (optional)": {
+      "main": [
+        [
+          {
+            "node": "Profile to text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Profile to text": {
+      "main": [
+        [
+          {
+            "node": "Public IP",
             "type": "main",
             "index": 0
           }
