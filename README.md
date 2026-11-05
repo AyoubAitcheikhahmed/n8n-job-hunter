@@ -24,7 +24,7 @@ Fill in `.env`, and put your CV at `files/cv.pdf`.
 
 ### 2. Google Sheet
 
-Create a sheet with a tab named **Jobs** and this header row:
+Create a Google Sheet with this header row in the first tab:
 
 | Job ID | Found | Title | Company | Location | URL | Score | Reason | Contact Email | Cover Letter | Status | Sent At |
 |---|---|---|---|---|---|---|---|---|---|---|---|

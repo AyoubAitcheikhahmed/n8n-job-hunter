@@ -263,8 +263,8 @@
         },
         "sheetName": {
           "__rl": true,
-          "mode": "name",
-          "value": "Jobs"
+          "mode": "id",
+          "value": "0"
         },
         "columns": {
           "mappingMode": "autoMapInputData",
