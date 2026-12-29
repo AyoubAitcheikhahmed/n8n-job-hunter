@@ -21,7 +21,7 @@ You need Docker Desktop, a Google account, an [Anthropic API key](https://consol
 ### 1. Get the code
 
 ```bash
-git clone <this repo> && cd n8n-job-hunter
+git clone https://github.com/AyoubAitcheikhahmed/n8n-job-hunter.git && cd n8n-job-hunter
 cp .env.example .env
 ```
 
